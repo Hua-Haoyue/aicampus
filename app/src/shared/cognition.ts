@@ -244,6 +244,39 @@ export const DEFAULT_AGENT_POLICY: AgentPolicy = {
   timeZone: 'Asia/Shanghai'
 }
 
+/**
+ * 权限设置里的中文名。
+ *
+ * 界面上原来直接摆 email / item / create_item 这些内部标识，写代码的人一眼就懂，
+ * 但使用者（学生、老师）看到一个英文单词列表只会绕开这个页面——这些开关
+ * 恰恰是"AI 能碰我哪些数据"的关键，绕开就等于没设。
+ * 保留原名在悬停提示里，排错时还能对得上日志。
+ */
+export const READ_DOMAIN_LABEL: Record<string, string> = {
+  email: '邮件',
+  info: '信息面板',
+  item: '待办事项',
+  reminder: '提醒',
+  daily: '日报',
+  article: '公众号文章'
+}
+
+export const AGENT_ACTION_LABEL: Record<string, string> = {
+  create_item: '新建事项',
+  update_item: '修改事项',
+  route_info: '信息转事项',
+  route_article: '文章转事项',
+  save_info: '存为资料',
+  mail_flags: '邮件标已读/星标',
+  create_reminder: '新建提醒',
+  learn_memory: '记住你的偏好',
+  set_category: '归类',
+  delete_item: '删除事项',
+  delete_reminder: '删除提醒',
+  propose_rule: '提议新规则',
+  reconfirm_memory: '重新确认记忆'
+}
+
 // ---------------------------------------------------------------------------
 // 画像检索 / 学习（主进程 Agent 与 pipeline 使用，不经渲染层 IPC）
 // ---------------------------------------------------------------------------

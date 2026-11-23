@@ -234,3 +234,45 @@
   background: var(--ink);
   border-color: var(--ink);
 }
+
+/* ---------- 常规页：外观块 ----------
+   原来是「一条 Alert + 一个开关」占着 640px 宽的一大片留白。
+   外观被塞进来之后，这块要有自己的骨架：标题、两行设置、一行说明。 */
+.settings-block {
+  padding: 14px 16px 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.settings-block-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 34px;
+}
+
+.settings-row + .settings-row {
+  margin-top: 8px;
+}
+
+.settings-row-label {
+  flex: 0 0 56px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.settings-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-2);
+}

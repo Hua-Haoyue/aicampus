@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   App as AntApp,
@@ -54,6 +54,8 @@ import type {
   BenchStats
 } from '../../../shared/benchmark'
 import './benchmark.css'
+import { enterAction } from '../enter'
+import { errText } from '../errText'
 
 const STATUS_TEXT: Record<BenchArticleStatus, { text: string; color: string }> = {
   new: { text: '待采集', color: 'default' },
@@ -221,23 +223,37 @@ function BenchmarkPage(): JSX.Element {
     [school, kind, keyword, secondOnly, range]
   )
 
+  const [loadError, setLoadError] = useState('')
+  // 连续切筛选时，先发出的请求可能后回来。没有序号的话，屏幕上会留着
+  // 上一次筛选的结果，而筛选框显示的是新条件——看起来像"筛选没生效"。
+  const loadSeq = useRef(0)
+
   const load = useCallback(async () => {
     const filter = currentFilter()
-    const [nextStats, nextRows, nextSchools, nextKinds, nextSchoolList, nextSources] =
-      await Promise.all([
-        window.api.benchStats(),
-        window.api.benchArticles(filter),
-        window.api.benchSchools(),
-        window.api.benchKinds(),
-        window.api.benchSchoolList(),
-        window.api.benchSources()
-      ])
-    setStats(nextStats)
-    setRows(nextRows)
-    setSchoolOptions(nextSchools)
-    setKinds(nextKinds)
-    setSchoolList(nextSchoolList)
-    setSources(nextSources)
+    const seq = ++loadSeq.current
+    try {
+      const [nextStats, nextRows, nextSchools, nextKinds, nextSchoolList, nextSources] =
+        await Promise.all([
+          window.api.benchStats(),
+          window.api.benchArticles(filter),
+          window.api.benchSchools(),
+          window.api.benchKinds(),
+          window.api.benchSchoolList(),
+          window.api.benchSources()
+        ])
+      if (seq !== loadSeq.current) return
+      setStats(nextStats)
+      setRows(nextRows)
+      setSchoolOptions(nextSchools)
+      setKinds(nextKinds)
+      setSchoolList(nextSchoolList)
+      setSources(nextSources)
+      setLoadError('')
+    } catch (e) {
+      // 主进程读库失败时这里会拒绝。以前没人接住，界面就只是「空的」——
+      // 用户会以为数据丢了，而不是以为这一次没读出来。
+      setLoadError(errText(e))
+    }
   }, [currentFilter])
 
   useEffect(() => {
@@ -269,7 +285,7 @@ function BenchmarkPage(): JSX.Element {
       await load()
       if (tip) message.success(tip)
     } catch (error) {
-      message.error(error instanceof Error ? error.message : String(error))
+      message.error(errText(error))
     } finally {
       setBusy('')
       setProgress(null)
@@ -855,7 +871,7 @@ function BenchmarkPage(): JSX.Element {
         v ? (
           <Space size={4}>
             <span>{v}</span>
-            {row.isHome ? <Tag color="purple">本校</Tag> : null}
+            {row.isHome ? <Tag className="tag-home">本校</Tag> : null}
           </Space>
         ) : (
           <span className="bench-muted">待识别</span>
@@ -986,11 +1002,31 @@ function BenchmarkPage(): JSX.Element {
                   其中 <b>{audit.offTopic.length}</b> 条像别的（点这里复查）
                 </span>
               ) : null}
+              {audit && audit.suspicious.length ? (
+                <span className="bench-warn-link" onClick={() => setSourcesOpen(true)}>
+                  <b>{audit.suspicious.length}</b> 个号不属于任何学校（点这里看）
+                </span>
+              ) : null}
               <span className="bench-muted">原文已删 {stats.deleted}</span>
             </>
           ) : null}
         </div>
       </div>
+
+      {loadError ? (
+        <Alert
+          type="error"
+          showIcon
+          className="bench-load-error"
+          message="这次没读出来"
+          description={`${loadError}——多半是数据库被别的窗口占着，或者主进程刚重启。数据还在库里，重试一次通常就好。`}
+          action={
+            <Button size="small" onClick={() => void load()}>
+              重试
+            </Button>
+          }
+        />
+      ) : null}
 
       {/* ---------- 第一步：选学校 ---------- */}
       <section className="bench-step" id="bench-step-1">
@@ -1021,7 +1057,7 @@ function BenchmarkPage(): JSX.Element {
                 <span className="bench-school-name" title={s.name}>
                   {s.name}
                 </span>
-                {s.isHome ? <Tag color="purple">本校</Tag> : null}
+                {s.isHome ? <Tag className="tag-home">本校</Tag> : null}
               </div>
               <div className="bench-school-count">
                 {s.articleCount ? (
@@ -1229,10 +1265,10 @@ function BenchmarkPage(): JSX.Element {
             并排对比{picked.length ? `（${picked.length}）` : ''}
           </Button>
           <Button
-            danger={!!audit?.offTopic.length}
+            danger={!!audit?.offTopic?.length}
             onClick={() => setSourcesOpen(true)}
           >
-            数据体检{audit?.offTopic.length ? `（${audit.offTopic.length} 条待复查）` : ''}
+            数据体检{audit?.offTopic?.length ? `（${audit.offTopic.length} 条待复查）` : ''}
           </Button>
         </Space>
 
@@ -1318,7 +1354,7 @@ function BenchmarkPage(): JSX.Element {
               <span>{detail.school || '未识别学校'}</span>
               <span>{detail.sourceName || '未识别公众号'}</span>
               <span>{shortDate(detail.publishedAt)}</span>
-              {detail.isHome ? <Tag color="purple">本校</Tag> : null}
+              {detail.isHome ? <Tag className="tag-home">本校</Tag> : null}
               <Tag color={STATUS_TEXT[detail.status].color}>{STATUS_TEXT[detail.status].text}</Tag>
             </div>
             {detail.error ? <Alert type="warning" showIcon message={detail.error} /> : null}
@@ -1541,7 +1577,7 @@ function BenchmarkPage(): JSX.Element {
                 placeholder="比如：团聚上大 / 社彩同济"
                 value={extraAccount}
                 onChange={(e) => setExtraAccount(e.target.value)}
-                onPressEnter={addAccountAndDiscover}
+                onPressEnter={enterAction(addAccountAndDiscover)}
               />
               <Button
                 type="primary"

@@ -5,6 +5,7 @@ import type { MenuProps } from 'antd'
 import { DesktopOutlined, MenuOutlined, MoonOutlined, PushpinFilled, PushpinOutlined, CloseOutlined, SunOutlined, QuestionCircleOutlined } from '@ant-design/icons'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { modules } from './modules/registry'
+import { ErrorBoundary } from './ErrorBoundary'
 import { OnboardingGuide, hasSeenGuide, markGuideSeen } from './modules/onboarding'
 import { PREF } from './prefs'
 import type { ModuleManifest } from './modules/types'
@@ -47,8 +48,8 @@ const MailSyncBadge = memo(function MailSyncBadge(): JSX.Element | null {
         : <Badge status="success" text={`邮件同步：正常（${info.total}个账号）`} />
 })
 
-const ModulePage = memo(function ModulePage({ module }: { module: ModuleManifest }): JSX.Element {
-  return module.enabled ? <>{module.page()}</> : <div className="app-placeholder"><div className="app-placeholder-overline">{module.id.toUpperCase()}</div><div className="app-placeholder-text">{module.title} · 此模块规划中</div></div>
+const ModulePage = memo(function ModulePage({ module, resetKey }: { module: ModuleManifest; resetKey: string }): JSX.Element {
+  return <ErrorBoundary label={module.title} resetKey={resetKey}>{module.enabled ? <>{module.page()}</> : <div className="app-placeholder"><div className="app-placeholder-overline">{module.id.toUpperCase()}</div><div className="app-placeholder-text">{module.title} · 此模块规划中</div></div>}</ErrorBoundary>
 })
 
 export default function App(): JSX.Element {
@@ -127,11 +128,11 @@ export default function App(): JSX.Element {
     </Sider>}
     {navVisible && navPinned && <div className="app-sider-resizer" title="拖动调整导航宽度" onMouseDown={startSiderResize} onDoubleClick={() => setSiderWidth(200)} />}
     <Layout style={{ minWidth: 0 }}>
-      <Header className="app-header"><Space><Button type="text" className="app-header-btn" aria-label={navVisible ? '隐藏模块导航' : '显示模块导航'} icon={<MenuOutlined />} onClick={() => setNavVisible((v) => !v)} /><MailSyncBadge /></Space><Space><Tooltip title="使用引导：三步看懂怎么用"><Button type="text" className="app-header-btn" aria-label="打开使用引导" icon={<QuestionCircleOutlined />} onClick={() => setGuideOpen(true)} /></Tooltip><Tooltip title={`外观：${modeLabel}（点击切换 浅色 → 深色 → 跟随系统）`}><Button type="text" className="app-header-btn" aria-label={`切换外观，当前${modeLabel}`} icon={modeIcon} onClick={cycleMode} /></Tooltip><Tooltip title="切换配色包：多巴胺 / 经典"><Button size="small" type={palette === 'vivid' ? 'primary' : 'default'} onClick={() => setPalette(palette === 'vivid' ? 'classic' : 'vivid')} aria-label="切换配色包">{palette === 'vivid' ? '多巴胺' : '经典'}</Button></Tooltip><Typography.Text type="secondary">v{appInfo?.version ?? '0.3.0'}</Typography.Text></Space></Header>
+      <Header className="app-header"><Space><Button type="text" className="app-header-btn" aria-label={navVisible ? '隐藏模块导航' : '显示模块导航'} icon={<MenuOutlined />} onClick={() => setNavVisible((v) => !v)} /><MailSyncBadge /></Space><Space><Tooltip title="使用引导：三步看懂怎么用"><Button type="text" className="app-header-btn" aria-label="打开使用引导" icon={<QuestionCircleOutlined />} onClick={() => setGuideOpen(true)} /></Tooltip><Tooltip title={`外观：${modeLabel}（点击切换 浅色 → 深色 → 跟随系统）`}><Button type="text" className="app-header-btn" aria-label={`切换外观，当前${modeLabel}`} icon={modeIcon} onClick={cycleMode} /></Tooltip><Tooltip title="切换配色包：多巴胺 / 经典"><Button size="small" type={palette === 'vivid' ? 'primary' : 'default'} onClick={() => setPalette(palette === 'vivid' ? 'classic' : 'vivid')} aria-label="切换配色包">{palette === 'vivid' ? '多巴胺' : '经典'}</Button></Tooltip>{/* 主进程一时读不到版本号就干脆不显示：写死一个 0.3.0 只会让人报错时报错版本 */}{appInfo?.version ? <Typography.Text type="secondary">v{appInfo.version}</Typography.Text> : null}</Space></Header>
       <Content className="app-content">
         {/* Keep real selection, filters, iframe scroll and reading position across route changes. */}
-        {modules.map((m) => (visited.has(m.route) || location.pathname === m.route) && <section key={m.id} className="app-module" hidden={location.pathname !== m.route} aria-hidden={location.pathname !== m.route}><ModulePage module={m} /></section>)}
-        {location.pathname === '/jarvis/settings' && <AiSettingsPage />}
+        {modules.map((m) => (visited.has(m.route) || location.pathname === m.route) && <section key={m.id} className="app-module" hidden={location.pathname !== m.route} aria-hidden={location.pathname !== m.route}><ModulePage module={m} resetKey={location.pathname} /></section>)}
+        {location.pathname === '/jarvis/settings' && <ErrorBoundary label="AI 设置" resetKey={location.pathname}><AiSettingsPage /></ErrorBoundary>}
       </Content>
     </Layout>
     <OnboardingGuide open={guideOpen} onClose={() => setGuideOpen(false)} onOpenSettings={() => { markGuideSeen(); setGuideOpen(false); navigate('/jarvis/settings') }} />

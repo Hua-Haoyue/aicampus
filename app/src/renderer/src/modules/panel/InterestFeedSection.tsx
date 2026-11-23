@@ -22,6 +22,7 @@ import type {
   ZhihuTodayResult
 } from '@shared/zhihu'
 import './interestFeed.css'
+import { errText } from '../../errText'
 
 export interface InterestFeedApi {
   today(): Promise<ZhihuTodayResult>
@@ -82,7 +83,7 @@ export function InterestFeedSection({
     try {
       setData(await api.today())
     } catch (error) {
-      message.error(`读取${template.label}失败：` + (error instanceof Error ? error.message : String(error)))
+      message.error(`读取${template.label}失败：` + errText(error))
     } finally {
       setLoading(false)
     }
@@ -108,7 +109,7 @@ export function InterestFeedSection({
       else message.warning(result.message)
       applyResult(result.pushes)
     } catch (error) {
-      message.error(`生成${template.label}内容失败：` + (error instanceof Error ? error.message : String(error)))
+      message.error(`生成${template.label}内容失败：` + errText(error))
     } finally {
       setBusy(false)
     }
@@ -122,7 +123,7 @@ export function InterestFeedSection({
       else message.warning(result.message)
       applyResult(result.pushes)
     } catch (error) {
-      message.error('操作失败：' + (error instanceof Error ? error.message : String(error)))
+      message.error('操作失败：' + errText(error))
     } finally {
       setBusy(false)
     }
@@ -132,7 +133,7 @@ export function InterestFeedSection({
     try {
       await api.openExternal(url)
     } catch (error) {
-      message.error('打开原文失败：' + (error instanceof Error ? error.message : String(error)))
+      message.error('打开原文失败：' + errText(error))
     }
   }
 

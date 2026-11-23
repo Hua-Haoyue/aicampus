@@ -3,6 +3,7 @@ import { Button, Checkbox, Dropdown, Input, Popover, Tag, Tooltip } from 'antd'
 import { DownOutlined, FilterOutlined, MailOutlined, PaperClipOutlined, ReloadOutlined, SearchOutlined, StarOutlined, SyncOutlined, TagsOutlined } from '@ant-design/icons'
 import { MailTagControls, useMailTagCatalog } from './tagControls'
 import type { TagMatchMode } from './tagControls'
+import { enterAction } from '../../enter'
 
 export interface MailFilters {
   unreadOnly: boolean
@@ -54,7 +55,7 @@ export function MailSearchToolbar(props: MailSearchToolbarProps): JSX.Element {
       {catalog.matching ? <span className="mail-match-status" role="status"><SyncOutlined spin />正在匹配标签</span> : catalog.matchWarning ? <Tooltip title={catalog.matchWarning}><Button type="text" className="mail-match-status" onClick={() => setManageOpen(true)}>匹配未完成 · 查看</Button></Tooltip> : null}
     </div>
     <div className="mail-search-row" role="search" aria-label="邮件搜索与筛选">
-      <Input className="mail-search" aria-label="搜索邮件" placeholder="搜索主题、联系人或正文" prefix={<SearchOutlined />} suffix={<kbd className="mail-search-hint">Enter</kbd>} value={keywordInput} allowClear onChange={(event) => { onKeywordInputChange(event.target.value); if (!event.target.value) onSearch('') }} onPressEnter={() => onSearch(keywordInput)} />
+      <Input className="mail-search" aria-label="搜索邮件" placeholder="搜索主题、联系人或正文" prefix={<SearchOutlined />} suffix={<kbd className="mail-search-hint">Enter</kbd>} value={keywordInput} allowClear onChange={(event) => { onKeywordInputChange(event.target.value); if (!event.target.value) onSearch('') }} onPressEnter={enterAction(() => onSearch(keywordInput))} />
       <MailTagControls catalog={catalog} selectedIds={tagIds} matchMode={tagMatch} onSelectionChange={onTagIdsChange} onMatchModeChange={onTagMatchChange} manageOpen={manageOpen} onManageOpenChange={setManageOpen} />
       <Popover content={filterMenu} trigger="click" placement="bottomRight" open={filterOpen} onOpenChange={setFilterOpen} overlayClassName="mail-toolbar-popover" arrow={false}>
         <Button className={'mail-tool-button' + (activeFilters.length ? ' is-active' : '')} icon={<FilterOutlined />} aria-label="筛选邮件条件" aria-expanded={filterOpen}>筛选{activeFilters.length > 0 && <span className="mail-tool-count">{activeFilters.length}</span>}<DownOutlined className="mail-tool-chevron" /></Button>

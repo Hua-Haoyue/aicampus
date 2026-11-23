@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { errText } from '../errText'
 import { useNavigate } from 'react-router-dom'
 import {
   Alert,
@@ -41,18 +42,12 @@ import type {
   RuleCondition,
   RuleEnforcement
 } from '@shared/cognition'
-import { DEFAULT_AGENT_POLICY, READ_DOMAIN_DEFAULT, RULE_ACTION_TYPES } from '@shared/cognition'
+import { AGENT_ACTION_LABEL, DEFAULT_AGENT_POLICY, READ_DOMAIN_DEFAULT, READ_DOMAIN_LABEL, RULE_ACTION_TYPES } from '@shared/cognition'
 import type { BackgroundJob } from '@shared/workspace'
 import './aiSettings.css'
+import { enterAction } from '../enter'
 
 const { Text } = Typography
-
-function errText(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error)
-  return raw
-    .replace(/^Error invoking remote method '[^']+': Error: /, '')
-    .replace(/^Error: /, '')
-}
 
 /** 解析记忆审计时间：带 Z/偏移原样解析；无时区旧串按 UTC 处理（不当作本轮刚确认） */
 function parseAuditTime(iso: string): Date | null {
@@ -389,12 +384,12 @@ function TagBucket({ label, items, color, onChange }: { label: string; items: st
       <div className="ais-bucket-label">{label}</div>
       <div className="ais-bucket-tags">
         {items.map((t) => (
-          <Tag key={t} closable color={color} onClose={() => onChange(items.filter((x) => x !== t))}>{t}</Tag>
+          <Tag key={t} closable color={color} title={t} onClose={() => onChange(items.filter((x) => x !== t))}>{AGENT_ACTION_LABEL[t] ?? t}</Tag>
         ))}
         {items.length === 0 && <Text type="secondary">（空）</Text>}
       </div>
       <div className="ais-bucket-add">
-        <Input size="small" value={text} onChange={(e) => setText(e.target.value)} onPressEnter={add} placeholder="添加操作名，如 create_item" />
+        <Input size="small" value={text} onChange={(e) => setText(e.target.value)} onPressEnter={enterAction(add)} placeholder="加一条规则处理（英文标识，如 create_item）" />
         <Button size="small" onClick={add}>添加</Button>
       </div>
     </div>
@@ -402,7 +397,7 @@ function TagBucket({ label, items, color, onChange }: { label: string; items: st
 }
 
 function ruleActionSummary(rule: AgentRule): string {
-  return rule.action.type + (rule.action.params && Object.keys(rule.action.params).length ? ' ' + JSON.stringify(rule.action.params) : '')
+  return (AGENT_ACTION_LABEL[rule.action.type] ?? rule.action.type) + (rule.action.params && Object.keys(rule.action.params).length ? ' ' + JSON.stringify(rule.action.params) : '')
 }
 
 function RulesAndPolicyCard() {
@@ -598,12 +593,12 @@ function RulesAndPolicyCard() {
             <Alert type="info" showIcon message="Agent 只能检索这里勾选的业务数据域；模型不能自行扩大权限。" />
             <div className="ais-domain-list">
               {READ_DOMAIN_DEFAULT.map((d) => (
-                <Checkbox key={d} checked={policy.readDomains.includes(d)} onChange={(e) => toggleDomain(d, e.target.checked)}>
-                  {d}
+                <Checkbox key={d} title={d} checked={policy.readDomains.includes(d)} onChange={(e) => toggleDomain(d, e.target.checked)}>
+                  {READ_DOMAIN_LABEL[d] ?? d}
                 </Checkbox>
               ))}
               {policy.readDomains.filter((d) => !READ_DOMAIN_DEFAULT.includes(d as (typeof READ_DOMAIN_DEFAULT)[number])).map((d) => (
-                <Tag key={d} closable onClose={() => toggleDomain(d, false)}>{d}</Tag>
+                <Tag key={d} closable title={d} onClose={() => toggleDomain(d, false)}>{READ_DOMAIN_LABEL[d] ?? d}</Tag>
               ))}
             </div>
           </div>

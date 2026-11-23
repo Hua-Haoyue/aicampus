@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { App as AntApp, Button, Checkbox, Empty, Form, Input, List, Modal, Popconfirm, Popover, Radio, Spin, Tag, Tooltip } from 'antd'
 import { DownOutlined, PlusOutlined, SearchOutlined, SettingOutlined, SyncOutlined, TagsOutlined } from '@ant-design/icons'
 import type { MailTagDefinition, MailTagDefinitionInput } from '@shared/mailLabels'
+import { errText } from '../../errText'
 import './tagControls.css'
 
 /** 标签目录与匹配状态只保留一份，供菜单、条件条及管理弹窗共用。 */
@@ -20,7 +21,11 @@ export function useMailTagCatalog(onTagsChanged: () => void) {
     setLoading(true)
     setLoadError(false)
     try { setDefinitions(await window.api.mailTagDefinitionsList()) }
-    catch (error) { setLoadError(true); message.error('读取自定义标签失败：' + String(error)) }
+    catch (error) {
+      setLoadError(true)
+      // 固定 key：主进程不通时两三个请求会一起失败，不定 key 会叠成一列红条
+      message.error({ key: 'mail-tag-catalog', content: '读取自定义标签失败：' + errText(error) })
+    }
     finally { setLoading(false) }
   }, [message])
   useEffect(() => { void load() }, [load])

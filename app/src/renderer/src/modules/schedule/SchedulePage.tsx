@@ -272,11 +272,15 @@ export function SchedulePage(): React.JSX.Element {
                     const color = block.item.listColor ?? '#5C5C5C'
                     const top = (block.startMin / 60) * HOUR_H + 1
                     const height = Math.max(19, ((block.endMin - block.startMin) / 60) * HOUR_H - 2)
+                    // 一个小时的格子只有 44px，塞不下「两行标题 + 时间 + 清单名」。
+                    // 不判断密度直接塞，清单名会被拦腰切一半——看着像界面坏了。
+                    const tight = height < 58
+                    const tiny = height < 34
                     return (
                       <button
                         type="button"
                         key={block.item.id}
-                        className={`sch-event${block.item.completedAt ? ' sch-event-done' : ''}`}
+                        className={`sch-event${tight ? ' sch-event-tight' : ''}${tiny ? ' sch-event-tiny' : ''}${block.item.completedAt ? ' sch-event-done' : ''}`}
                         style={{
                           top,
                           height,

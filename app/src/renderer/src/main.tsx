@@ -5,6 +5,7 @@ import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 import 'antd/dist/reset.css'
 import App from './App'
+import { ErrorBoundary } from './ErrorBoundary'
 import { ThemeProvider } from './theme'
 import './styles.css'
 import './theme.css'
@@ -19,7 +20,10 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <ThemeProvider>
       <HashRouter>
-        <App />
+        {/* 兜底：连外壳都崩了，也要给用户一个能点的按钮，而不是一片白 */}
+        <ErrorBoundary label="知枢" full>
+          <App />
+        </ErrorBoundary>
       </HashRouter>
     </ThemeProvider>
   </React.StrictMode>

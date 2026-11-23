@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { errText } from '../errText'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTheme } from '../theme'
@@ -7,6 +8,7 @@ import type { TagMatchMode } from './mail/tagControls'
 import { MailSearchToolbar } from './mail/searchToolbar'
 import type { MailFilters } from './mail/searchToolbar'
 import {
+  Alert,
   App as AntApp,
   Button,
   Empty,
@@ -41,6 +43,33 @@ import type {
 } from '@shared/types'
 import type { ModuleManifest } from './types'
 import { handoffToAi } from '../aiNavigation'
+
+/**
+ * 附件类型的人话名字。
+ *
+ * 原来直接显示 item.contentType，用户看到的是
+ * 「application/vnd.openxmlformats-officedocument.wordprocessingml.document」——
+ * 一串谁都不想读的英文。认不出来的再退回原始值，至少信息不丢。
+ */
+const MIME_LABELS: Array<[RegExp, string]> = [
+  [/^application\/pdf$/i, 'PDF'],
+  [/wordprocessingml|msword/i, 'Word 文档'],
+  [/spreadsheetml|ms-excel/i, 'Excel 表格'],
+  [/presentationml|ms-powerpoint/i, 'PPT'],
+  [/^image\//i, '图片'],
+  [/^text\/plain$/i, '纯文本'],
+  [/^text\/html$/i, '网页'],
+  [/zip|compressed|x-rar|x-7z/i, '压缩包'],
+  [/^audio\//i, '音频'],
+  [/^video\//i, '视频']
+]
+
+function fileKind(contentType: string): string {
+  for (const [pattern, label] of MIME_LABELS) {
+    if (pattern.test(contentType)) return label
+  }
+  return contentType
+}
 
 const PAGE_SIZE_OPTIONS = ['20', '50', '100']
 const STATUS_POLL_MS = 5000
@@ -121,10 +150,6 @@ function fromDisplay(value: string): string {
   return text
 }
 
-function errText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -199,6 +224,12 @@ function MailPage(): JSX.Element {
   const location = useLocation()
 
   const [accounts, setAccounts] = useState<AccountInfo[]>([])
+  // 读不到账号 ≠ 没有账号。两种情况都在空状态里，但说法必须不一样，
+  // 否则邮箱里躺着的几百封信会看起来像凭空消失了。
+  const [accountsError, setAccountsError] = useState(false)
+  // 加载失败不用浮动提示：三个请求会一起失败，红条会盖住工具栏；改用列表上方
+  // 一条常驻说明，点得动、看得清，也不会自己消失。
+  const [loadError, setLoadError] = useState('')
   const [nodes, setNodes] = useState<MailAccountNode[]>([])
   const [statuses, setStatuses] = useState<AccountSyncStatus[]>([])
 
@@ -255,8 +286,11 @@ function MailPage(): JSX.Element {
   const loadAccounts = useCallback(async () => {
     try {
       setAccounts(await window.api.accountsList())
+      setAccountsError(false)
+      setLoadError('')
     } catch (error) {
-      message.error('读取账号失败：' + errText(error))
+      setAccountsError(true)
+      setLoadError('账号没能读出来：' + errText(error))
     }
   }, [message])
 
@@ -266,7 +300,7 @@ function MailPage(): JSX.Element {
       setNodes(result)
       return result
     } catch (error) {
-      message.error('读取文件夹失败：' + errText(error))
+      setLoadError('文件夹没能读出来：' + errText(error))
       return []
     }
   }, [message])
@@ -289,8 +323,9 @@ function MailPage(): JSX.Element {
       const lastPage = Math.max(1, Math.ceil(result.total / pageSize))
       if (page > lastPage) { setPage(lastPage); return }
       setList(result)
+      setLoadError('')
     } catch (error) {
-      if (requestId === listRequestRef.current) message.error('读取邮件列表失败：' + errText(error))
+      if (requestId === listRequestRef.current) setLoadError('邮件列表没能读出来：' + errText(error))
     } finally {
       if (requestId === listRequestRef.current) setLoading(false)
     }
@@ -704,7 +739,17 @@ function MailPage(): JSX.Element {
     />
   )
 
-  const noAccount = (
+  const noAccount = accountsError ? (
+    <Empty
+      image={Empty.PRESENTED_IMAGE_SIMPLE}
+      description={
+        <span>
+          账号没能读出来，不是没有账号。{' '}
+          <a onClick={() => void loadAccounts()}>重试</a>
+        </span>
+      }
+    />
+  ) : (
     <Empty
       image={Empty.PRESENTED_IMAGE_SIMPLE}
       description={
@@ -850,7 +895,7 @@ function MailPage(): JSX.Element {
                   </div>
                 </div>
 
-                <div className="mail-custom-tag-detail"><span className="mail-meta-label">自定义标签</span>{detail.tags?.length ? <CustomMailTagBadges tags={detail.tags} /> : <span className="mail-muted">暂无匹配标签</span>}</div>
+                <div className="mail-custom-tag-detail"><span className="mail-meta-label">标签</span>{detail.tags?.length ? <CustomMailTagBadges tags={detail.tags} /> : <span className="mail-muted">暂无匹配标签</span>}</div>
 
                 <div className="mail-actions">
                   <span>
@@ -880,7 +925,7 @@ function MailPage(): JSX.Element {
                         <PaperClipOutlined />
                         <span className="mail-attach-name">{item.filename || '(未命名附件)'}</span>
                         <span className="mail-attach-size">
-                          {formatBytes(item.size)} · {item.contentType}
+                          {formatBytes(item.size)} · {fileKind(item.contentType)}
                         </span>
                         <Tooltip title="从服务器下载此附件">
                           <Button
@@ -977,6 +1022,20 @@ function MailPage(): JSX.Element {
               fetching={fetching} reloading={reloading}
               onFetch={() => void handleFetch()} onReload={() => void handleReload()}
             />
+            {loadError ? (
+              <Alert
+                className="mail-load-error"
+                type="error"
+                showIcon
+                message="邮件没能读出来"
+                description={loadError}
+                action={
+                  <Button size="small" onClick={() => { void loadAccounts(); void loadFolders(); void loadList() }}>
+                    重试
+                  </Button>
+                }
+              />
+            ) : null}
             <div className="mail-list-scroll">
               <Table<MailListItem>
                 rowKey="id"
@@ -996,6 +1055,9 @@ function MailPage(): JSX.Element {
                   return 'mail-row' + active + cursorCls
                 }}
                 locale={{ emptyText: accounts.length === 0 ? noAccount : emptyList }}
+                // 一个账号都没有的时候，空状态已经把话说完了；上面再压一行
+                // 「发件人 / 主题 / 时间」的列名，看着像列表加载失败
+                showHeader={accounts.length > 0}
               />
             </div>
             <div className="mail-list-foot">

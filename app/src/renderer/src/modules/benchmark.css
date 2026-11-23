@@ -42,9 +42,16 @@
 
 .bench-stats {
   display: flex;
-  gap: 16px;
+  gap: 10px;
   font-size: 13px;
   color: var(--text-2);
+}
+
+/* 「源 0 文章 0 活动 0」挨在一起会读成一句话，加个间隔点断开 */
+.bench-stats > span + span::before {
+  content: '·';
+  margin-right: 8px;
+  color: var(--line-strong);
 }
 
 .bench-stats b {

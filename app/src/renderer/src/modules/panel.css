@@ -15,6 +15,21 @@
   border-bottom: 1px solid var(--line);
 }
 
+.panel-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+/* 其余页面（对标库、资料）都有页标题，这一页没有，点进来先愣一下 */
+.panel-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
 .panel-tabs {
   display: flex;
   align-items: stretch;
@@ -30,6 +45,9 @@
 .panel-qq-view .qqsrc { margin-top: 0; }
 .panel-card-urgent { border: 2px solid var(--danger) !important; background: color-mix(in srgb, var(--danger) 8%, var(--surface)); }
 .panel-urgent-badge { display: inline-block; padding: 3px 7px; background: var(--danger); color: #fff; font-size: 12px; border-radius: 3px; }
+/* 深色下 --danger 是浅粉（#FF8AA0），白字压上去只有 2.2:1 —— 那行字正好是
+   「为什么它被标成紧急」，最该看清的一句。改成深色字。 */
+.theme-dark .panel-urgent-badge { color: #2a0710; }
 .panel-open-email { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; }
 .panel-open-email:hover { text-decoration: underline; }
 
@@ -171,7 +189,9 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--text-3);
+  /* 未选中的页签也是能点的入口，不能用三级灰：实测在米底上只有 3.1:1，
+     扫一眼分不清「其他邮件」到底是不是可点。 */
+  color: var(--text-2);
   font: inherit;
   font-size: 13px;
   cursor: pointer;

@@ -116,6 +116,15 @@ body {
   border: none; background: transparent; box-shadow: none; color: var(--text-2);
 }
 .app-header .ant-btn:hover { background: var(--surface-2) !important; color: var(--text) !important; }
+/* 顶栏里的主色按钮（配色包切换）不能被上面那条「透明底+灰字」一起带走：
+   它自己有紫色渐变底，文字再按 --text-2 上色，就成了紫底写深紫字，实测对比度只有 2.8:1。 */
+.app-header .ant-btn.ant-btn-primary,
+.app-header .ant-btn.ant-btn-primary:hover,
+.app-header .ant-btn.ant-btn-primary:focus-visible {
+  color: var(--on-ink) !important;
+  padding: 0 10px;
+}
+.app-header .ant-btn.ant-btn-primary:hover { background: var(--ink) !important; }
 .app-header .anticon { font-size: 14px; }
 
 .app-content,
@@ -256,6 +265,10 @@ body {
 .mail-scope { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .mail-scope-title { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
 .mail-list-scroll { flex: 1; overflow: auto; }
+/* 读取失败的常驻说明：压在工具栏与列表之间，不浮起来遮东西 */
+.mail-load-error.ant-alert { margin: 0 16px 10px; padding: 8px 12px; border-radius: 0; }
+.mail-load-error .ant-alert-message { font-size: 13px; font-weight: 600; }
+.mail-load-error .ant-alert-description { font-size: 12px; }
 .mail-list-foot { display: flex; justify-content: flex-end; padding: 6px 12px; border-top: 1px solid var(--line); }
 
 /* 搜索、标签与筛选交互样式独立维护于 mail/tagControls.css。 */
@@ -341,3 +354,23 @@ body {
 }
 /* 外观由 theme.css 的 --bg/--surface/--accent 变量统一驱动 */
 
+/* ---------- 崩溃兜底面板 ----------
+   一个板块崩了，只崩这一块。样式上刻意压住，不铺大红大黑：
+   用户此刻已经慌了，界面再喊一嗓子只会更糟。 */
+.crash-panel { display: flex; align-items: flex-start; justify-content: center; padding: 48px 24px; }
+.crash-panel-full { align-items: center; min-height: 100vh; padding: 32px; }
+.crash-card { max-width: 520px; width: 100%; padding: 22px 24px 18px; background: var(--surface); border: 1px solid var(--line-strong); border-left: 3px solid var(--danger); }
+.crash-overline { font-size: 11px; letter-spacing: .08em; color: var(--danger); margin-bottom: 8px; }
+.crash-title { font-size: 16px; font-weight: 700; color: var(--text); line-height: 1.4; }
+.crash-reason { margin-top: 8px; font-size: 13px; line-height: 1.7; color: var(--text-2); word-break: break-word; }
+.crash-hint.ant-typography { margin: 10px 0 0; font-size: 12px; line-height: 1.7; }
+.crash-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+
+/* antd 预设的紫色标签在深色下是「淡紫底 + 中紫字」，实测对比度 3.4:1，
+   正好压在最需要一眼认出的「本校」上。改成强调色的透明底 + 强调色字，
+   深浅两套都够亮，也不必为同一个标签在两个主题里各写一遍。 */
+.ant-tag.tag-home {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: transparent;
+  color: var(--accent);
+}

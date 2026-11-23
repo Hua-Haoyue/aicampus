@@ -80,7 +80,7 @@ export function OnboardingGuide({
       footer={null}
       width={620}
       centered
-      destroyOnClose
+      destroyOnHidden
       className="onb-modal"
       title={null}
     >

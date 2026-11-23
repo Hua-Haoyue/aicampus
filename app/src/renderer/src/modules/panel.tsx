@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Dropdown, Empty, Input, Modal, Skeleton, Select, Tag, Tooltip, message } from 'antd'
+import { Alert, App as AntApp, Button, Dropdown, Empty, Input, Modal, Skeleton, Select, Tag, Tooltip } from 'antd'
 import { PREF } from '../prefs'
 import {
   ArrowRightOutlined,
@@ -27,6 +27,7 @@ import { FeedbackSensitivityMenu } from './feedbackSensitivityMenu'
 import { InterestFeedSection, zhihuInterestApi } from './panel/InterestFeedSection'
 import { ZHIHU_FEED_TEMPLATE } from '../../../shared/feedPlatform'
 import type { MaterialFolder } from '../../../shared/materials'
+import { errText } from '../errText'
 import './panel.css'
 
 const RADAR_TOPICS = PANEL_TOPICS.filter((topic) => topic.id !== 'uncategorized')
@@ -266,6 +267,9 @@ function todayKey(): string {
 }
 
 const PanelPage = memo(function PanelPage(): JSX.Element {
+  // 静态 message.xxx 拿不到当前主题，深色模式下弹出来的还是浅色条；
+  // 走 useApp 才能跟着主题走（也是 antd 5 唯一推荐写法）
+  const { message } = AntApp.useApp()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [overview, setOverview] = useState<PanelOverview | null>(null)
@@ -382,7 +386,7 @@ const PanelPage = memo(function PanelPage(): JSX.Element {
     try {
       await session.mutate(operation, kind === 'continue')
     } catch (e) {
-      if (mounted.current) message.error(e instanceof Error ? e.message : String(e))
+      if (mounted.current) message.error(errText(e))
     } finally {
       mutationInFlight.current = false
       if (mounted.current) {
@@ -395,7 +399,7 @@ const PanelPage = memo(function PanelPage(): JSX.Element {
   const act = useCallback((item: PanelRecommendation, action: PanelActionKey, folder?: string): void => {
     if (action === 'material' && folder === undefined) {
       setSaveFolder('uncategorized'); setNewFolderName(''); setSaveTarget(item)
-      void window.api.materialsList().then(result => setSaveFolders(result.folders)).catch(e => message.error(String(e)))
+      void window.api.materialsList().then(result => setSaveFolders(result.folders)).catch(e => message.error(errText(e)))
       return
     }
     void runMutation(item.id, async (key, query) => {
@@ -446,7 +450,7 @@ const PanelPage = memo(function PanelPage(): JSX.Element {
           const folder = newFolderName.trim() ? await window.api.materialsCreateFolder(newFolderName.trim()) : saveFolder
           act(saveTarget, 'material', folder)
           setSaveTarget(null)
-        } catch (e) { message.error(String(e)) } finally { setSavingMaterial(false) }
+        } catch (e) { message.error(errText(e)) } finally { setSavingMaterial(false) }
       }}>
         <p>选择保存文件夹，或填写名称创建新文件夹。</p>
         <Select aria-label="保存文件夹" style={{width: '100%'}} value={saveFolder} onChange={setSaveFolder} options={saveFolders.map(f => ({value: f.key, label: f.label}))} />
@@ -454,16 +458,21 @@ const PanelPage = memo(function PanelPage(): JSX.Element {
       </Modal>
 
       <header className="panel-bar">
-        <div className="panel-source-picker">
-          <label htmlFor="panel-source-select">信息来源</label>
-          <Select id="panel-source-select" aria-label="面板信息来源" value={sourceKey ?? 'qq'} style={{ width: 190 }}
-            options={[
-              { value: 'email', label: '邮件' },
-              { value: 'qq', label: 'QQ 群聊' },
-              { value: 'zhihu', label: '知乎' }
-            ]}
-            onChange={(key) => changeSource(key === 'qq' ? undefined : key)}
-          />
+        {/* 这一页原来只有「信息来源」一个下拉，没有任何标题：
+            从侧栏点进来的人只能靠猜知道自己在哪。 */}
+        <div className="panel-bar-left">
+          <span className="panel-title">信息面板</span>
+          <div className="panel-source-picker">
+            <label htmlFor="panel-source-select">信息来源</label>
+            <Select id="panel-source-select" aria-label="面板信息来源" value={sourceKey ?? 'qq'} style={{ width: 190 }}
+              options={[
+                { value: 'email', label: '邮件' },
+                { value: 'qq', label: 'QQ 群聊' },
+                { value: 'zhihu', label: '知乎' }
+              ]}
+              onChange={(key) => changeSource(key === 'qq' ? undefined : key)}
+            />
+          </div>
         </div>
         <div className="panel-tools">
           <Tooltip title="AI 设置">
@@ -551,8 +560,11 @@ const PanelPage = memo(function PanelPage(): JSX.Element {
             />
             <span className="panel-tabs-meta">
               {overview && hasCards && (
-                <span className="panel-batch-stats">
-                  {overview.batchProcessed}/{overview.batchTotal} · 待读 {overview.remaining}
+                <span
+                  className="panel-batch-stats"
+                  title={`本批共 ${overview.batchTotal} 条，已处理 ${overview.batchProcessed} 条；另有 ${overview.remaining} 条待读`}
+                >
+                  本批 {overview.batchProcessed}/{overview.batchTotal} · 待读 {overview.remaining}
                 </span>
               )}
               <span className="panel-live-note"><i />自动更新</span>

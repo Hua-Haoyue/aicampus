@@ -4,6 +4,7 @@ import dayjs, { type Dayjs } from 'dayjs'
 import type { TodoCreateInput, TodoItemRow, TodoListRow } from '@shared/todo'
 import { PRIORITY_LABELS } from '@shared/todo'
 import { emitTodoChange } from './store'
+import { errText } from '../../errText'
 
 export interface TodoDialogDefaults {
   /** 默认日期（本地 YYYY-MM-DD），来自日程格子的点击位置 */
@@ -113,7 +114,7 @@ export function TodoItemDialog({ open, item, lists, defaults, onClose }: Props):
       emitTodoChange()
       onClose()
     } catch (error) {
-      message.error('保存失败：' + (error as Error).message)
+      message.error('保存失败：' + errText(error))
     } finally {
       setSaving(false)
     }
@@ -136,7 +137,7 @@ export function TodoItemDialog({ open, item, lists, defaults, onClose }: Props):
       open={open}
       width={420}
       onClose={onClose}
-      destroyOnClose
+      destroyOnHidden
       title={item ? '编辑' : '新建'}
       className="todo-drawer"
       footer={

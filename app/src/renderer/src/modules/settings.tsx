@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { errText } from '../errText'
 import { useSearchParams } from 'react-router-dom'
 import {
   DeleteOutlined,
@@ -26,6 +27,7 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
+  Segmented,
   Select,
   Space,
   Switch,
@@ -53,6 +55,7 @@ import type {
 import type { ImQcePhase, ImQceRuntimeStatus } from '../../../shared/im'
 import type { ModuleManifest } from './types'
 import { goToAiSettings } from '../aiNavigation'
+import { THEME_MODE_OPTIONS, THEME_PALETTE_OPTIONS, useTheme } from '../theme'
 import { TagPreferencesEditor } from './tagPreferences'
 import './settings.css'
 import { ChatPane } from './chat'
@@ -82,14 +85,6 @@ function AboutPane() {
       <Descriptions.Item label="数据目录">{info?.userDataPath ?? '读取中…'}</Descriptions.Item>
     </Descriptions>
   )
-}
-
-/** IPC 拒绝错误 → 去掉 Electron 包装前缀，直接展示主进程信息 */
-function errText(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error)
-  return raw
-    .replace(/^Error invoking remote method '[^']+': Error: /, '')
-    .replace(/^Error: /, '')
 }
 
 function formatTime(iso: string | null): string {
@@ -1093,7 +1088,7 @@ function ZhihuAccountSection() {
           {
             key: 'tags',
             label: '兴趣标签',
-            children: status?.tags.length ? (
+            children: status?.tags?.length ? (
               <Space size={[4, 4]} wrap>
                 {status.tags.map((tag) => <Tag key={tag}>{tag}</Tag>)}
               </Space>
@@ -1562,7 +1557,7 @@ function ReminderSettingsInner() {
   }
 
   return (
-    <Space direction="vertical" size="large" style={{ maxWidth: 640 }}>
+    <Space direction="vertical" size="large" style={{ width: '100%', maxWidth: 640 }}>
       <Alert
         type="info"
         showIcon
@@ -1606,6 +1601,7 @@ function GeneralPane() {
 /** P6：常规设置——开机自启动（仅打包版写入 Windows 登录项） */
 function GeneralInner() {
   const { message } = AntApp.useApp()
+  const { mode, setMode, palette, setPalette } = useTheme()
   const [loading, setLoading] = useState(true)
   const [autoLaunch, setAutoLaunch] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -1637,7 +1633,27 @@ function GeneralInner() {
   }
 
   return (
-    <Space direction="vertical" size="large" style={{ maxWidth: 640 }}>
+    <Space direction="vertical" size="large" style={{ width: '100%', maxWidth: 640 }}>
+      {/*
+        * 外观本来只有顶栏一个小按钮能改，用户根本猜不到那是配色开关。
+        * 放在常规里，顺手也把这一页从「只有一项」的空旷填起来。
+        */}
+      <div className="settings-block">
+        <div className="settings-block-title">外观</div>
+        <div className="settings-row">
+          <span className="settings-row-label">主题</span>
+          <Segmented options={THEME_MODE_OPTIONS} value={mode} onChange={(value) => setMode(value as typeof mode)} />
+        </div>
+        <div className="settings-row">
+          <span className="settings-row-label">配色包</span>
+          <Segmented
+            options={THEME_PALETTE_OPTIONS}
+            value={palette}
+            onChange={(value) => setPalette(value as typeof palette)}
+          />
+        </div>
+        <p className="settings-hint">主题选「跟随系统」时，Windows 切换深色会自动生效；配色包只影响强调色与圆角。</p>
+      </div>
       <Alert
         type="info"
         showIcon

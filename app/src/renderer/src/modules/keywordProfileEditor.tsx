@@ -189,7 +189,7 @@ export function KeywordProfileEditor({
         confirmLoading={saving}
         onOk={() => void submit()}
         onCancel={() => setEditing(null)}
-        destroyOnClose
+        destroyOnHidden
       >
         <div className="kwpe-form">
           <label className="kwpe-field">

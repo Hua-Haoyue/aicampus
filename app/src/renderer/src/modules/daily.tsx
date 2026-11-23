@@ -17,6 +17,8 @@ import {
 import { handoffToAi } from '../aiNavigation'
 import type { ModuleManifest } from './types'
 import './daily.css'
+import { enterAction } from '../enter'
+import { errText } from '../errText'
 
 const STATUS_LABEL: Record<DailyArticleStatus, string> = {
   keep: '资料',
@@ -121,7 +123,7 @@ export function DailyPage(): ReactElement {
       setFocus(f)
       setReports(rep)
     } catch (error) {
-      message.error('日报加载失败：' + (error instanceof Error ? error.message : String(error)))
+      message.error('日报加载失败：' + errText(error))
     } finally {
       setLoading(false)
     }
@@ -137,7 +139,7 @@ export function DailyPage(): ReactElement {
       setSources(toRows(src))
       setSavedSources(src)
     } catch (error) {
-      message.error('来源加载失败：' + (error instanceof Error ? error.message : String(error)))
+      message.error('来源加载失败：' + errText(error))
     }
   }, [api, message])
 
@@ -162,7 +164,7 @@ export function DailyPage(): ReactElement {
       await window.api.settingsSet({ zhihuRecommendCount, zhihuCounterCount })
       message.success('已保存知乎推荐与反推荐条数')
     } catch (error) {
-      message.error('保存失败：' + (error instanceof Error ? error.message : String(error)))
+      message.error('保存失败：' + errText(error))
     } finally {
       setSavingZhihu(false)
     }
@@ -179,7 +181,7 @@ export function DailyPage(): ReactElement {
         message.warning('部分源失败：' + failed.map((s) => s.label).join('、'), 5)
       }
     } catch (error) {
-      message.error('生成失败：' + (error instanceof Error ? error.message : String(error)))
+      message.error('生成失败：' + errText(error))
     } finally {
       setGenerating(false)
       void refreshBoard()
@@ -198,7 +200,7 @@ export function DailyPage(): ReactElement {
       })
       setSearchResult(r)
     } catch (error) {
-      message.error('搜索失败：' + (error instanceof Error ? error.message : String(error)))
+      message.error('搜索失败：' + errText(error))
     }
   }, [api, message, searchKeyword, searchSourceId, searchTopicId, searchStatus, searchPage])
 
@@ -212,7 +214,7 @@ export function DailyPage(): ReactElement {
       r.ok ? message.success(r.message) : message.error(r.message)
       if (r.ok) setDetail((d) => (d && d.id === id ? { ...d, status: next } : d))
     } catch (error) {
-      message.error('处理失败：' + (error instanceof Error ? error.message : String(error)))
+      message.error('处理失败：' + errText(error))
     }
     if (view === 'board') void refreshBoard()
     else void doSearch()
@@ -224,7 +226,7 @@ export function DailyPage(): ReactElement {
       r.ok ? message.success(r.message) : message.error(r.message)
       if (r.ok) setDetail((d) => (d && d.id === id ? { ...d, category } : d))
     } catch (error) {
-      message.error('分类失败：' + (error instanceof Error ? error.message : String(error)))
+      message.error('分类失败：' + errText(error))
     }
     if (view === 'board') void refreshBoard()
     else void doSearch()
@@ -278,7 +280,7 @@ export function DailyPage(): ReactElement {
       else message.warning(r.message)
       await loadSources()
     } catch (error) {
-      message.error('保存失败：' + (error instanceof Error ? error.message : String(error)))
+      message.error('保存失败：' + errText(error))
     } finally {
       setSaving(false)
     }
@@ -309,7 +311,7 @@ export function DailyPage(): ReactElement {
       if (r.ok) message.success(r.message)
       else message.warning(r.message)
     } catch (error) {
-      message.error('关注保存失败：' + (error instanceof Error ? error.message : String(error)))
+      message.error('关注保存失败：' + errText(error))
     }
   }
 
@@ -652,10 +654,10 @@ export function DailyPage(): ReactElement {
                 allowClear
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
-                onPressEnter={() => {
+                onPressEnter={enterAction(() => {
                   setSearchPage(1)
                   void doSearch()
-                }}
+                })}
               />
             </span>
             <Select

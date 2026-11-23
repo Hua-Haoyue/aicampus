@@ -17,6 +17,25 @@ function loadHelper(relative) {
   return module.exports
 }
 const moduleParent = module
+
+/*
+ * 这两个 helper 原来是单文件、只有类型导入，所以直接把 transpile 结果跑起来就够了。
+ * 现在 panelState 会用到 ../errText（错误文案统一剥壳），Node 的默认解析只认 .js，
+ * 找不到就 MODULE_NOT_FOUND。这里补一条：父模块是 .ts 时，相对导入按 .ts 编译加载。
+ */
+const originalLoad = Module._load
+const APP_ROOT = path.join(__dirname, '..')
+Module._load = function (request, parent, isMain) {
+  if (typeof request === 'string' && request.startsWith('.') && parent && parent.filename && parent.filename.endsWith('.ts')) {
+    const base = path.resolve(path.dirname(parent.filename), request)
+    for (const file of [base, base + '.ts', path.join(base, 'index.ts')]) {
+      if (file.endsWith('.ts') && fs.existsSync(file)) {
+        return loadHelper(path.relative(APP_ROOT, file))
+      }
+    }
+  }
+  return originalLoad.apply(this, arguments)
+}
 const { PanelDataSession, PanelMemoryCache, sharePanelRows, PANEL_PAGE_SIZE } = loadHelper('src/renderer/src/modules/panelState.ts')
 const { beginSiderResize } = loadHelper('src/renderer/src/frameResize.ts')
 const tick = () => new Promise((resolve) => setImmediate(resolve))
@@ -329,5 +348,9 @@ test('renderer wiring keeps business views mounted, isolates badge, bounds query
   assert.match(app, /const MailSyncBadge = memo/)
   assert.match(app, /<MailSyncBadge \/>/)
   assert.match(app, /hidden=\{location\.pathname !== m\.route\}/)
-  assert.match(app, /<ModulePage module=\{m\} \/>/)
+  assert.match(app, /<ModulePage module=\{m\} resetKey=\{location\.pathname\} \/>/)
+  // 每个板块都要自己包一层错误边界：一处渲染抛异常不该把整个窗口卸成白屏
+  assert.match(app, /<ErrorBoundary label=\{module\.title\} resetKey=\{resetKey\}>/)
+  const main = fs.readFileSync(path.join(__dirname, '../src/renderer/src/main.tsx'), 'utf8')
+  assert.match(main, /<ErrorBoundary label="知枢" full>/)
 })

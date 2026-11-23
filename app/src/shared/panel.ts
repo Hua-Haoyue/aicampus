@@ -37,8 +37,15 @@ export function isPanelAction(value: unknown): value is PanelActionKey {
   return typeof value === 'string' && (PANEL_ACTION_KEYS as readonly string[]).includes(value)
 }
 
+/**
+ * 动作按钮上的中文名。
+ *
+ * 主进程已经用 isPanelAction 校验过，理论上拿不到未知值；但旧库行、手工改过的
+ * 数据、模型输出都可能塞进来一个别的键，那时界面上会直接露出 `create_item`
+ * 这种英文枚举——用户看到的是一串没意义的东西，还以为软件坏了。宁可退成「处理」。
+ */
 export function panelActionLabel(key: PanelActionKey): string {
-  return PANEL_ACTIONS.find((a) => a.key === key)?.label ?? key
+  return PANEL_ACTIONS.find((a) => a.key === key)?.label ?? '处理'
 }
 
 /** 单条反馈在“标准”灵敏度下的基础幅度；界面预览与实际加权共用同一组常量。 */

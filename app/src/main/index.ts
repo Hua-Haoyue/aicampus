@@ -62,6 +62,10 @@ function startupLog(message: string): void {
 let windowShown = false
 let fatalDialogShown = false
 
+/** 界面崩溃后的自动重载计数：一分钟内超过两次就不再重试，防止无限闪屏 */
+let renderCrashCount = 0
+let lastRenderCrashAt = 0
+
 /** 致命错误：先留痕，再弹系统错误框，避免「双击后什么都没发生」 */
 function startupFail(title: string, error: unknown): void {
   const detail = error instanceof Error ? (error.stack ?? error.message) : String(error)
@@ -184,6 +188,31 @@ if (!gotLock) {
     })
     mainWindow.webContents.on('render-process-gone', (_e, details) => {
       startupLog(`渲染进程退出 reason=${details.reason} exitCode=${details.exitCode}`)
+      /*
+       * 渲染进程挂掉时窗口会停在最后画过的那一帧，接着变成一片白——用户看到的是
+       * 「软件没反应」，只能强杀重开。这里替用户重载一次。
+       * 但必须防循环：如果重载后又立刻崩，就会变成永远在闪的白窗口，
+       * 那比直接停住更糟。一分钟内超过两次就停下来，把话说清楚。
+       */
+      if (isQuitting || details.reason === 'clean-exit') return
+      const now = Date.now()
+      if (now - lastRenderCrashAt > 60_000) renderCrashCount = 0
+      lastRenderCrashAt = now
+      renderCrashCount += 1
+      if (renderCrashCount > 2) {
+        startupLog('警告：界面反复崩溃，已停止自动重载')
+        dialog.showErrorBox(
+          `${APP_NAME} 界面反复出错`,
+          '界面连续崩溃了三次，已停止自动重载，以免一直闪屏。\n\n请关闭后重新打开；如果每次都这样，请把 %APPDATA%\\ZhiShu 下的日志发给开发者。'
+        )
+        return
+      }
+      setTimeout(() => {
+        if (!isQuitting && mainWindow && !mainWindow.isDestroyed()) {
+          startupLog(`自动重载界面（第 ${renderCrashCount} 次）`)
+          mainWindow.reload()
+        }
+      }, 600)
     })
     // 兜底：10 秒内没等到 ready-to-show 也把窗口显示出来，避免进程活着却一片空白
     setTimeout(() => {

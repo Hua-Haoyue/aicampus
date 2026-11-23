@@ -13,6 +13,7 @@ import type {
   ImSearchResult,
   ImSessionInfo
 } from '../../../shared/im'
+import { errText } from '../errText'
 import './chat.css'
 
 const KIND_LABEL: Record<string, string> = { peer: '私聊', group: '群聊', official: '公众号' }
@@ -24,10 +25,6 @@ const INSIGHT_LABEL: Record<string, string> = {
   fact: '事实',
   link: '链接',
   question: '待确认'
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 function shortWhen(value: string | null): string {
@@ -77,7 +74,7 @@ export function ChatPane(): JSX.Element {
       setQqSources(sources)
       setQqSelected(sources.filter((item) => item.selected).map((item) => item.sessionId))
     } catch (error) {
-      setNotice({ type: 'error', text: '读取聊天记录状态失败：' + errorText(error) })
+      setNotice({ type: 'error', text: '读取聊天记录状态失败：' + errText(error) })
     } finally {
       setLoading(false)
     }
@@ -94,7 +91,7 @@ export function ChatPane(): JSX.Element {
       setMessageTotal(page.total)
       setMessages((prev) => (beforeSeq ? [...page.items, ...prev] : page.items))
     } catch (error) {
-      setNotice({ type: 'error', text: '读取消息失败：' + errorText(error) })
+      setNotice({ type: 'error', text: '读取消息失败：' + errText(error) })
     } finally {
       setMessageLoading(false)
     }
@@ -117,7 +114,7 @@ export function ChatPane(): JSX.Element {
       await window.api.imSessionToggle(session.id, enabled)
       setSessions((prev) => prev.map((item) => (item.id === session.id ? { ...item, enabled } : item)))
     } catch (error) {
-      setNotice({ type: 'error', text: '切换失败：' + errorText(error) })
+      setNotice({ type: 'error', text: '切换失败：' + errText(error) })
     }
   }
 
@@ -129,7 +126,7 @@ export function ChatPane(): JSX.Element {
       setQqSources((prev) => prev.map((item) => ({ ...item, selected: saved.includes(item.sessionId) })))
       setNotice({ type: 'success', text: `已保存 ${saved.length} 个群作为 AI 信息来源` })
     } catch (error) {
-      setNotice({ type: 'error', text: '保存失败：' + errorText(error) })
+      setNotice({ type: 'error', text: '保存失败：' + errText(error) })
     } finally {
       setQqSaving(false)
     }
@@ -147,7 +144,7 @@ export function ChatPane(): JSX.Element {
       })
       await load()
     } catch (error) {
-      setNotice({ type: 'error', text: '导入失败：' + errorText(error) })
+      setNotice({ type: 'error', text: '导入失败：' + errText(error) })
     } finally {
       setBusy('')
     }
@@ -163,7 +160,7 @@ export function ChatPane(): JSX.Element {
         await load()
       }
     } catch (error) {
-      setNotice({ type: 'error', text: '同步失败：' + errorText(error) })
+      setNotice({ type: 'error', text: '同步失败：' + errText(error) })
     } finally {
       setBusy('')
     }
@@ -179,7 +176,7 @@ export function ChatPane(): JSX.Element {
         setInsights(await window.api.imInsights({ sessionId: session.id, status: 'new' }))
       }
     } catch (error) {
-      setNotice({ type: 'error', text: '理解失败：' + errorText(error) })
+      setNotice({ type: 'error', text: '理解失败：' + errText(error) })
     } finally {
       setBusy('')
     }
@@ -189,7 +186,7 @@ export function ChatPane(): JSX.Element {
     try {
       setDigest(await window.api.imDigest(day.format('YYYY-MM-DD')))
     } catch (error) {
-      setNotice({ type: 'error', text: '生成摘要失败：' + errorText(error) })
+      setNotice({ type: 'error', text: '生成摘要失败：' + errText(error) })
     }
   }, [])
 
@@ -205,7 +202,7 @@ export function ChatPane(): JSX.Element {
     try {
       setSearch(await window.api.imSearch(keyword.trim()))
     } catch (error) {
-      setNotice({ type: 'error', text: '搜索失败：' + errorText(error) })
+      setNotice({ type: 'error', text: '搜索失败：' + errText(error) })
     }
   }
 

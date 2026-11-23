@@ -49,6 +49,14 @@
 .sch-event-title { font-size: 11px; line-height: 14px; color: var(--text); font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .sch-event-time { font-size: 10px; line-height: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sch-event-list { font-size: 10px; line-height: 13px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* 小时格子高度固定，块高只跟时长有关：
+   1 小时 = 44px，正好放「一行标题 + 时间」，再塞清单名就会被切掉半行。
+   按时长分级显示，短块宁可不显示次要信息，也不要露出半截字。 */
+.sch-event-tight .sch-event-title { -webkit-line-clamp: 1; }
+.sch-event-tight .sch-event-list { display: none; }
+/* 半小时以内连时间都省掉：块的位置本身就是时间 */
+.sch-event-tiny .sch-event-time { display: none; }
+
 .sch-event-done { opacity: 0.6; }
 .sch-event-done .sch-event-title { text-decoration: line-through; }
 

@@ -16,7 +16,9 @@ import dayjs from 'dayjs'
 import { dueLabel, parseQuickAdd, type TodoItemRow, type TodoListRow } from '@shared/todo'
 import { TodoItemDialog, type TodoDialogDefaults } from './TodoItemDialog'
 import { emitTodoChange, useTodoSnapshot } from './store'
+import { errText } from '../../errText'
 import './todo.css'
+import { enterAction } from '../../enter'
 
 type ViewKind = 'today' | 'next7' | 'inbox' | 'completed' | 'list'
 
@@ -180,7 +182,7 @@ export function TodoPage(): React.JSX.Element {
       const result = await window.api.todoBatch(chosen, action, targetList || null)
       if (!result.ok) throw new Error(result.error || '批量操作失败')
       setSelected([]); emitTodoChange(); message.success('批量操作完成')
-    } catch (e) { message.error(String(e)); throw e } finally { setBatchBusy(false) }
+    } catch (e) { message.error(errText(e)); throw e } finally { setBatchBusy(false) }
   }
   const renderRow = (item: TodoItemRow): React.JSX.Element => {
     const done = isDone(item)
@@ -334,7 +336,7 @@ export function TodoPage(): React.JSX.Element {
             value={draft}
             placeholder="添加任务，试试「明天 15:00 交作业」"
             onChange={(event) => setDraft(event.target.value)}
-            onPressEnter={() => void addTask()}
+            onPressEnter={enterAction(() => void addTask())}
           />
           {draft.trim() && parsed.deadlineAt ? (
             <span className="todo-composer-hint">{dueLabel(parsed.deadlineAt, now).text}</span>
@@ -344,7 +346,14 @@ export function TodoPage(): React.JSX.Element {
         {!snapshot ? (
           <Skeleton active paragraph={{ rows: 6 }} />
         ) : visible.length === 0 ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={view.kind === 'completed' ? '还没有完成的任务' : '这里还没有任务'} />
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={
+              view.kind === 'completed'
+                ? '还没有完成的任务'
+                : '还没有任务。在上面的输入框里写一句话就建好了，比如「周五前交策划」'
+            }
+          />
         ) : (
           <div className="todo-list">
             {(view.kind === 'completed' ? visible : openItems).map(renderRow)}
@@ -372,14 +381,14 @@ export function TodoPage(): React.JSX.Element {
         okText="保存"
         cancelText="取消"
         confirmLoading={savingList}
-        destroyOnClose
+        destroyOnHidden
       >
         <Input
           autoFocus
           value={listDialog?.name ?? ''}
           placeholder="清单名称，例如 课表"
           onChange={(event) => setListDialog((prev) => (prev ? { ...prev, name: event.target.value } : prev))}
-          onPressEnter={() => void saveList()}
+          onPressEnter={enterAction(() => void saveList())}
         />
       </Modal>
 

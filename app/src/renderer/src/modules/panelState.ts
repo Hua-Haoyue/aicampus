@@ -1,4 +1,5 @@
 import type { PanelApi, PanelOverview, PanelOverviewQuery, PanelRecommendation } from '../../../shared/panel'
+import { errText } from '../errText'
 
 const MAX_CACHED_VIEWS = 6
 const MAX_CACHED_CARDS = 180
@@ -149,7 +150,7 @@ export class PanelDataSession {
     this.events.loading(!this.current)
     this.readFlight = this.api.panelOverview(token.key, false, token.query)
       .then((data) => { if (token.valid()) this.commit(data, token.sequence) })
-      .catch((error: unknown) => { if (token.valid()) this.events.error(String(error instanceof Error ? error.message : error)) })
+      .catch((error: unknown) => { if (token.valid()) this.events.error(errText(error)) })
       .finally(() => {
         this.readFlight = null
         if (token.valid()) this.events.loading(false)
@@ -174,7 +175,7 @@ export class PanelDataSession {
     this.generationFlight = this.api.panelOverview(token.key, true, token.query)
       .then((data) => { if (token.valid()) this.commit(data, token.sequence, true) })
       .catch((error: unknown) => {
-        if (token.valid() && reportError) this.events.error(String(error instanceof Error ? error.message : error))
+        if (token.valid() && reportError) this.events.error(errText(error))
       })
       .finally(() => {
         this.generationFlight = null

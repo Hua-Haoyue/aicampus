@@ -4,13 +4,64 @@
     <meta charset="UTF-8" />
     <title>知枢</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 内联图标：不给 favicon.ico 留一个必然 404 的请求（预览/无边框窗口都能看到这条噪音） -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E"
+    />
+    <script>
+      /*
+       * React 挂载前先定调：深色用户不该先看到一帧浅色骨架。
+       * 键名与默认值必须和 src/prefs.ts / src/theme.tsx 保持一致，
+       * 这里只是把那份逻辑提前到样式生效之前跑一遍。
+       */
+      ;(function () {
+        try {
+          var mode = localStorage.getItem('zhishu.themeMode') || localStorage.getItem('infoagent.themeMode')
+          if (mode !== 'light' && mode !== 'dark' && mode !== 'system') mode = 'light'
+          var dark = mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : mode === 'dark'
+          var palette = localStorage.getItem('zhishu.palette') || localStorage.getItem('infoagent.palette')
+          if (palette !== 'vivid' && palette !== 'classic') palette = 'vivid'
+          var root = document.documentElement
+          root.dataset.theme = dark ? 'dark' : 'light'
+          root.dataset.palette = palette
+          root.style.colorScheme = dark ? 'dark' : 'light'
+        } catch (e) {}
+      })()
+    </script>
     <style>
+      /* 启动骨架的配色走变量：深色用户不应该在 React 挂载前先被闪一下白。
+         变量定义在 html 上，body/#root 也要用。 */
+      html {
+        --boot-bg: #f7f6f3;
+        --boot-side: #fbfaf8;
+        --boot-line: #ededed;
+        --boot-line-2: #dddad4;
+        --boot-line-3: #f0eeea;
+        --boot-ink: #111111;
+        --boot-block: #c9c6c0;
+        --boot-block-soft: #e4e1db;
+        --boot-dot: #d4d1cb;
+      }
+
+      html[data-theme='dark'] {
+        --boot-bg: #14101f;
+        --boot-side: #1b1626;
+        --boot-line: #3a3150;
+        --boot-line-2: #3a3150;
+        --boot-line-3: #2a233b;
+        --boot-ink: #f7f2ff;
+        --boot-block: #4b4066;
+        --boot-block-soft: #332a4a;
+        --boot-dot: #5b4d78;
+      }
+
       html,
       body,
       #root {
         height: 100%;
         margin: 0;
-        background: #f7f6f3;
+        background: var(--boot-bg);
       }
 
       /* 静态启动壳层：React 尚未挂载时先给出应用骨架，避免 Windows 首帧纯白。 */
@@ -21,8 +72,8 @@
         display: grid;
         grid-template-columns: 200px minmax(0, 1fr);
         overflow: hidden;
-        color: #111;
-        background: #f7f6f3;
+        color: var(--boot-ink);
+        background: var(--boot-bg);
         font-family:
           -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
           'Microsoft YaHei', sans-serif;
@@ -34,8 +85,8 @@
 
       .boot-side {
         padding: 18px 14px;
-        border-right: 1px solid #ededed;
-        background: #fbfaf8;
+        border-right: 1px solid var(--boot-line);
+        background: var(--boot-side);
       }
 
       .boot-brand {
@@ -49,7 +100,7 @@
       .boot-brand-mark {
         width: 26px;
         height: 26px;
-        border: 2px solid #111;
+        border: 2px solid var(--boot-ink);
         border-radius: 50%;
         box-sizing: border-box;
       }
@@ -60,15 +111,16 @@
       }
 
       .boot-brand-title {
-        font-size: 13px;
+        font-size: 15px;
         font-weight: 700;
-        letter-spacing: 0.14em;
+        letter-spacing: 0.04em;
+        line-height: 1.2;
       }
 
       .boot-brand-sub {
         width: 88px;
         height: 5px;
-        background: #e3e1dc;
+        background: var(--boot-block-soft);
       }
 
       .boot-nav {
@@ -88,17 +140,17 @@
       .boot-nav-dot {
         width: 7px;
         height: 7px;
-        background: #d4d1cb;
+        background: var(--boot-dot);
       }
 
       .boot-nav-line {
         height: 6px;
-        background: #dddad4;
+        background: var(--boot-line-2);
       }
 
       .boot-nav-row:first-child .boot-nav-line {
         width: 34px;
-        background: #b9b6b0;
+        background: var(--boot-line-2);
       }
 
       .boot-nav-row:nth-child(2) .boot-nav-line {
@@ -128,7 +180,7 @@
         align-items: center;
         gap: 12px;
         padding: 0 28px;
-        border-bottom: 1px solid #ededed;
+        border-bottom: 1px solid var(--boot-line);
       }
 
       .boot-status-dot {
@@ -141,7 +193,7 @@
       .boot-top-line {
         width: 140px;
         height: 6px;
-        background: #e2dfd9;
+        background: var(--boot-line-2);
       }
 
       .boot-top-spacer {
@@ -151,7 +203,7 @@
       .boot-top-pill {
         width: 44px;
         height: 22px;
-        border: 1px solid #e1ded8;
+        border: 1px solid var(--boot-line-2);
       }
 
       .boot-content {
@@ -165,18 +217,18 @@
         align-items: center;
         gap: 18px;
         padding-bottom: 18px;
-        border-bottom: 1px solid #ededed;
+        border-bottom: 1px solid var(--boot-line);
       }
 
       .boot-heading-line {
         width: 46px;
         height: 8px;
-        background: #c9c6c0;
+        background: var(--boot-block);
       }
 
       .boot-heading-line.short {
         width: 30px;
-        background: #ddd9d3;
+        background: var(--boot-block-soft);
       }
 
       .boot-heading-spacer {
@@ -186,7 +238,7 @@
       .boot-action {
         width: 62px;
         height: 26px;
-        background: #e5e2dc;
+        background: var(--boot-block-soft);
       }
 
       .boot-list {
@@ -200,7 +252,7 @@
         grid-template-columns: minmax(0, 1fr) 132px;
         gap: 28px;
         padding: 20px 0;
-        border-bottom: 1px solid #f0eeea;
+        border-bottom: 1px solid var(--boot-line-3);
       }
 
       .boot-row-copy {
@@ -217,25 +269,25 @@
       .boot-row-tag {
         width: 54px;
         height: 6px;
-        background: #c9c6c0;
+        background: var(--boot-block);
       }
 
       .boot-row-time {
         width: 82px;
         height: 5px;
-        background: #e4e1db;
+        background: var(--boot-block-soft);
       }
 
       .boot-row-title {
         width: min(520px, 82%);
         height: 12px;
-        background: #c9c6c0;
+        background: var(--boot-block);
       }
 
       .boot-row-line {
         width: min(620px, 94%);
         height: 6px;
-        background: #e6e3dd;
+        background: var(--boot-block-soft);
       }
 
       .boot-row-line.second {
@@ -252,13 +304,13 @@
       .boot-row-action-line {
         width: 48px;
         height: 5px;
-        background: #e4e1db;
+        background: var(--boot-block-soft);
       }
 
       .boot-row-button {
         width: 108px;
         height: 26px;
-        background: #dedbd5;
+        background: var(--boot-block);
       }
 
       @media (max-width: 760px) {
@@ -297,7 +349,7 @@
         <div class="boot-brand">
           <span class="boot-brand-mark"></span>
           <div class="boot-brand-copy">
-            <span class="boot-brand-title">ZHISHU</span>
+            <span class="boot-brand-title">知枢</span>
             <span class="boot-brand-sub"></span>
           </div>
         </div>

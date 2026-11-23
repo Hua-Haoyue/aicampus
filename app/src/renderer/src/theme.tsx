@@ -190,8 +190,16 @@ export function ThemeProvider({ children }: { children: ReactNode }): JSX.Elemen
 
   return (
     <ThemeContext.Provider value={{ mode, resolved, palette, setMode, setPalette, cycleMode }}>
+      {/*
+        * message 的默认位置是距顶 8px，正好压在顶栏和页面工具栏上——主进程一次
+        * 挂掉三个请求同时失败，红条会把搜索框和页签盖住。往下挪到顶栏之下，
+        * 并且限定最多 3 条：多出来的排队，而不是叠成一堵墙。
+        */}
       <ConfigProvider locale={zhCN} theme={config}>
-        <AntApp>{children}</AntApp>
+        {/* message 的默认位置是距顶 8px，正好压在顶栏和页面工具栏上——主进程一次
+            挂掉三个请求同时失败，红条会把搜索框和页签盖住。往下挪到顶栏之下，
+            并且限定最多 3 条：多出来的排队，而不是叠成一堵墙。 */}
+        <AntApp message={{ top: 64, maxCount: 3 }}>{children}</AntApp>
       </ConfigProvider>
     </ThemeContext.Provider>
   )

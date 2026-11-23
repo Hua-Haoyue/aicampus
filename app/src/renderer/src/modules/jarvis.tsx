@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { errText } from '../errText'
 import { useLocation } from 'react-router-dom'
 import { PREF, AI_HANDOFF_EVENT } from '../prefs'
 import {
@@ -40,19 +41,13 @@ import { MessageRow } from './jarvis/message'
 import { ResourceDrawer } from './jarvis/resource-drawer'
 import type { ResourceViewerState } from './jarvis/resource-drawer'
 import './jarvis.css'
+import { enterAction } from '../enter'
 
 const { TextArea } = Input
 const { Text } = Typography
 
 const ACTIVE_CONVERSATION_KEY = PREF.activeConversation
 const HANDOFF_EVENT = AI_HANDOFF_EVENT
-
-function errText(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error)
-  return raw
-    .replace(/^Error invoking remote method '[^']+': Error: /, '')
-    .replace(/^Error: /, '')
-}
 
 function fmtTime(iso: string | null | undefined): string {
   if (!iso) return '—'
@@ -568,8 +563,13 @@ function JarvisPage() {
             className="jarvis-ai-alert"
             type="warning"
             showIcon
-            message="AI 尚未配置或授权"
-            description="请到「设置 → AI 配置」完成配置与授权，再回到这里对话。"
+            message="还差一步：接上模型就能对话"
+            description="填一个模型的接口地址和密钥，一两分钟的事。下面这些快捷问题配好之后就能直接点。"
+            action={
+              <Button size="small" type="primary" onClick={() => goToAiSettings()}>
+                去配置
+              </Button>
+            }
           />
         )}
 
@@ -722,7 +722,7 @@ function JarvisPage() {
         <Input
           value={renameTitle}
           onChange={(e) => setRenameTitle(e.target.value)}
-          onPressEnter={() => void doRename()}
+          onPressEnter={enterAction(() => void doRename())}
           placeholder="会话名称"
           maxLength={120}
         />

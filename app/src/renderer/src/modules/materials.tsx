@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { App as AntApp, Button, Checkbox, Empty, Input, Modal, Select, Space, Spin, Tag, message } from 'antd'
+import { App as AntApp, Button, Checkbox, Empty, Input, Modal, Select, Space, Spin, Tag } from 'antd'
 import {
   FolderOpenOutlined,
   FolderOutlined,
@@ -11,6 +11,7 @@ import type { ModuleManifest } from './types'
 import type { MaterialItem, MaterialListResult } from '../../../shared/materials'
 import { useLocation } from 'react-router-dom'
 import './materials.css'
+import { errText } from '../errText'
 
 function whenText(iso: string): string {
   const date = new Date(iso.includes('T') ? iso : iso.replace(' ', 'T'))
@@ -19,7 +20,7 @@ function whenText(iso: string): string {
 }
 
 function MaterialPage(): JSX.Element {
-  const { modal } = AntApp.useApp()
+  const { modal, message } = AntApp.useApp()
   const { pathname } = useLocation()
   const [managing, setManaging] = useState(false)
   const [selected, setSelected] = useState<number[]>([])
@@ -32,6 +33,8 @@ function MaterialPage(): JSX.Element {
   const [folder, setFolder] = useState('')
   const [tag, setTag] = useState('')
   const [loading, setLoading] = useState(true)
+  // 读取失败 ≠ 没有资料。库里 0 条和读不出来是两件事，空状态不能替它撒谎。
+  const [loadError, setLoadError] = useState(false)
   const [active, setActive] = useState<MaterialItem | null>(null)
 
   const load = useCallback(async () => {
@@ -43,8 +46,10 @@ function MaterialPage(): JSX.Element {
         tag: tag || undefined
       })
       setData(result)
+      setLoadError(false)
     } catch (error) {
-      message.error('读取资料失败：' + (error instanceof Error ? error.message : String(error)))
+      setLoadError(true)
+      message.error({ key: 'materials-load', content: '读取资料失败：' + errText(error) })
     } finally {
       setLoading(false)
     }
@@ -61,11 +66,13 @@ function MaterialPage(): JSX.Element {
   const perform = async (operation: () => Promise<unknown>): Promise<void> => {
     setBusy(true)
     try { await operation(); setSelected([]); setActive(null); await load(); message.success('操作完成') }
-    catch (e) { message.error(e instanceof Error ? e.message : String(e)); throw e }
+    catch (e) { message.error(errText(e)); throw e }
     finally { setBusy(false) }
   }
-  const allCount = data?.folders.reduce((sum, item) => sum + item.count, 0) ?? 0
-  const showEmpty = !loading && (data?.items.length ?? 0) === 0
+  // 字段缺失时不能直接解构：主进程版本不一致、库迁移到一半，都可能给出半截对象，
+  // 一个 folders 为 null 就会把整个资料页渲染打断（之前实测过）。
+  const allCount = (data?.folders ?? []).reduce((sum, item) => sum + item.count, 0)
+  const showEmpty = !loading && (data?.items?.length ?? 0) === 0
   const filtered = Boolean(keyword.trim() || folder || tag)
 
   return (
@@ -158,19 +165,33 @@ function MaterialPage(): JSX.Element {
             <Button size="small" danger onClick={() => modal.confirm({title: '删除文件夹？', content: '夹内资料将移回未分组。', okText: '删除', cancelText: '取消', onOk: () => perform(async () => { await window.api.materialsDeleteFolder(folder); setFolder('') })})}>删除文件夹</Button>
           </Space>}
           {managing && <Space wrap style={{marginBottom: 16}}>
-            <Checkbox checked={Boolean(data?.items.length) && selected.length === data?.items.length} indeterminate={selected.length > 0 && selected.length < (data?.items.length || 0)} onChange={e => setSelected(e.target.checked ? (data?.items.map(i => i.id) || []) : [])}>全选当前结果</Checkbox>
+            <Checkbox checked={Boolean(data?.items?.length) && selected.length === data?.items?.length} indeterminate={selected.length > 0 && selected.length < (data?.items?.length || 0)} onChange={e => setSelected(e.target.checked ? (data?.items.map(i => i.id) || []) : [])}>全选当前结果</Checkbox>
             <span>已选 {selected.length} 条</span>
-            <Select placeholder="移至文件夹" style={{width: 160}} value={moveFolder} onChange={setMoveFolder} options={data?.folders.map(f => ({value: f.key, label: f.label}))} />
+            <Select placeholder="移至文件夹" style={{width: 160}} value={moveFolder} onChange={setMoveFolder} options={(data?.folders ?? []).map(f => ({value: f.key, label: f.label}))} />
             <Button loading={busy} disabled={!selected.length || !moveFolder} onClick={() => void perform(() => window.api.materialsBatch(selected, 'move', moveFolder))}>批量移动</Button>
             <Button danger disabled={!selected.length || busy} onClick={() => modal.confirm({title: `删除选中的 ${selected.length} 条资料？`, content: '从资料库移除，原邮件保留。', okText: '删除', cancelText: '取消', okButtonProps: {danger: true}, onOk: () => perform(() => window.api.materialsBatch(selected, 'delete'))})}>批量删除</Button>
           </Space>}
-          {data && data.total > data.items.length && <p className="materials-muted">当前显示 {data.items.length} / {data.total} 条，可缩小搜索或文件夹范围后管理。</p>}
+          {(data?.items?.length ?? 0) < (data?.total ?? 0) && <p className="materials-muted">当前显示 {data?.items?.length ?? 0} / {data?.total ?? 0} 条，可缩小搜索或文件夹范围后管理。</p>}
           {loading && !data ? (
             <div className="materials-loading">
               <Spin />
             </div>
+          ) : loadError ? (
+            <Empty description="资料没能读出来">
+              <p className="materials-muted">不是没有资料，是这次没读到。可以重试一下。</p>
+              <Button size="small" onClick={() => void load()}>重试</Button>
+            </Empty>
           ) : showEmpty ? (
-            <Empty description={filtered ? '没有匹配的资料' : '还没有资料'} />
+            // 空着的时候只说「还没有资料」，等于把人晾在那儿。给一条能立刻走的路。
+            <Empty description={filtered ? '这个范围里没有资料' : '还没有资料'}>
+              {filtered ? (
+                <Button size="small" onClick={() => { setKeyword(''); setFolder(''); setTag('') }}>
+                  清空筛选
+                </Button>
+              ) : (
+                <p className="materials-muted">点右上角「新建资料」自己写一条，或者在「面板」里把一条信息存进来。</p>
+              )}
+            </Empty>
           ) : (
             <div className="materials-list">
               {(data?.items ?? []).map((item) => (
@@ -210,7 +231,7 @@ function MaterialPage(): JSX.Element {
       }}>
         <Space direction="vertical" style={{width: '100%'}}>
           <Input placeholder="标题" maxLength={300} value={newMaterial?.title || ''} onChange={e => setNewMaterial(v => v ? {...v, title: e.target.value} : v)} />
-          <Select aria-label="保存到文件夹" style={{width: '100%'}} value={newMaterial?.folder} options={data?.folders.map(f => ({value: f.key, label: f.label}))} onChange={folder => setNewMaterial(v => v ? {...v, folder} : v)} />
+          <Select aria-label="保存到文件夹" style={{width: '100%'}} value={newMaterial?.folder} options={(data?.folders ?? []).map(f => ({value: f.key, label: f.label}))} onChange={folder => setNewMaterial(v => v ? {...v, folder} : v)} />
           <Input.TextArea rows={8} placeholder="正文" value={newMaterial?.content || ''} onChange={e => setNewMaterial(v => v ? {...v, content: e.target.value} : v)} />
         </Space>
       </Modal>

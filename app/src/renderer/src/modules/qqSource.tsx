@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import { Button, Modal } from 'antd'
 import dayjs from 'dayjs'
 import type { ImDailyQqItem, ImDailyQqSummary, ImMessageInfo, QqPanelRange } from '@shared/im'
+import { errText } from '../errText'
 import './qqSource.css'
 
 const KIND_LABEL: Record<string, string> = {
@@ -45,7 +46,7 @@ export function QqPanelBlock({
         setData(await window.api.imQqDaily(dateKey, { extract, range }))
         setError('')
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err))
+        setError(errText(err))
       } finally {
         setBusy('')
       }
@@ -77,7 +78,7 @@ export function QqPanelBlock({
       })
       onFeedback?.()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errText(err))
     }
   }
 
@@ -89,7 +90,7 @@ export function QqPanelBlock({
       setOrigin({ title: item.title, loading: false, items })
     } catch (err) {
       setOrigin(null)
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errText(err))
     }
   }
 
