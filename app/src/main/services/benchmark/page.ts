@@ -8,6 +8,8 @@
  * 这个文件不 import electron，也不碰文件系统，可以单独跑。
  */
 
+import { articleUrlKey } from '../../../shared/benchmark'
+
 export type FetchStatus = 'ok' | 'deleted' | 'unreachable'
 
 /** 文章页上挂的一本合集。biz 可能为空：有些标签只写 album_id，靠文章自己的 __biz 兜底 */
@@ -15,6 +17,60 @@ export interface PageAlbumRef {
   biz: string
   albumId: string
   title: string
+}
+
+/** 文章页上顺带看到的、同属这个号的其他文章 */
+export interface PageArticleRef {
+  /** 规范化后的地址（已去 fragment），可直接入队采集 */
+  url: string
+  /** biz:mid:idx，入库去重用 */
+  key: string
+}
+
+/** 单篇最多带出多少条。页面里的「往期推荐」实测十几到上百条，不设上限会一次灌爆队列 */
+const MAX_PAGE_ARTICLES = 40
+
+function normalizeBiz(raw: string): string {
+  const s = (raw || '').trim()
+  if (!s) return ''
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
+
+/**
+ * 从页面 HTML 里捡出指向「同一个号其他文章」的链接。
+ *
+ * 为什么只收同 biz：校园号文末常见「往期回顾」「推荐阅读」，同时也混着友号互推、
+ * 平台推荐位。后者属于别的号，收进来就会像之前那样把考研机构的文章算到某所高校名下。
+ * 只有 __biz 一致才敢认。
+ *
+ * 这条路的价值在于它不花额外成本：采正文本来就要把整页拉下来，这些链接全在页面里。
+ * 一篇文末的往期列表能带出十几到几十篇，等于文章自带一条爬链——这才有可能把
+ * 「某个号能找到的文章」从一个批次堆到接近全量。
+ */
+export function extractArticleRefsFromHtml(html: string, ownBiz: string): PageArticleRef[] {
+  if (!html) return []
+  const want = normalizeBiz(ownBiz)
+  const out: PageArticleRef[] = []
+  const seen = new Set<string>()
+  for (const m of html.matchAll(/mp\.weixin\.qq\.com\/s\?[^"'\s<>)]{0,600}/g)) {
+    // href 里的 & 常写成 &amp;，先还原；协议头可能在匹配范围之外，统一补 https
+    const raw = 'https://' + m[0].replace(/&amp;/g, '&')
+    const key = articleUrlKey(raw)
+    if (!key || key.startsWith('short:')) continue
+    const biz = normalizeBiz(/[?&]__biz=([^&#]+)/.exec(raw)?.[1] ?? '')
+    // 拿不到 biz 的（短链、跳转链）一律不收：归属不明，收进来就是污染来源
+    if (!biz) continue
+    if (want && biz !== want) continue
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ url: raw.split('#')[0], key })
+    if (out.length >= MAX_PAGE_ARTICLES) break
+  }
+  return out
 }
 
 export interface FetchOutcome {
@@ -32,6 +88,14 @@ export interface FetchOutcome {
    * 之后再专门为「找合集」把同一批页面重下一遍——实测那一轮要多烧几十兆流量。
    */
   albums?: PageAlbumRef[]
+  /**
+   * 这一页上顺带看到的同号其他文章。
+   *
+   * 和 albums 是同一个道理，但更强：合集只在「作者建了合集」时才有，
+   * 而每篇文末的往期链接几乎每篇都有。这两条合起来，才能从一个 42 条的种子
+   * 长成几千条——这也是目前唯一不需要登录态、不需要第三方服务的扩量方式。
+   */
+  articles?: PageArticleRef[]
   /**
    * 纯图推送：页面能正常打开、标题也在，但正文全在图片里，一个字都没抽到。
    * 这不是抓取失败——重试一百次还是空的。调用方应当归档而不是反复重试。
@@ -65,6 +129,8 @@ export interface RawPage {
   plain: string
   /** 页面上挂的合集，可选：老后端不返回也不能把整次抓取判死 */
   albums?: PageAlbumRef[]
+  /** 页面上看到的同号其他文章，同上 */
+  articles?: PageArticleRef[]
 }
 
 /**
@@ -176,15 +242,18 @@ export function judgePage(page: RawPage, parseTime: (text: string) => string | n
   // 合集和「这篇正文好不好」是两件独立的事：原文删了、图多字少，页面上挂的合集照样有效。
   // 所以不放进任何一条判定分支里，统一挂到结果上带出去。
   const albums = page.albums ?? []
+  // 同理：文末的往期链接也是页面结构的一部分，跟正文判成功判失败无关。
+  // 原文已删除的页面里，那些链接指向的文章多半还活着，白扔太浪费。
+  const articles = page.articles ?? []
 
   if (DELETED_MARKERS.some((m) => plain.includes(m))) {
-    return { ...EMPTY, status: 'deleted', error: '原文已删除', albums }
+    return { ...EMPTY, status: 'deleted', error: '原文已删除', albums, articles }
   }
   if (VERIFY_MARKERS.some((m) => plain.includes(m))) {
-    return { ...EMPTY, status: 'unreachable', error: VERIFY_BLOCKED, albums }
+    return { ...EMPTY, status: 'unreachable', error: VERIFY_BLOCKED, albums, articles }
   }
   if (UNAVAILABLE_MARKERS.some((m) => plain.includes(m))) {
-    return { ...EMPTY, status: 'unreachable', error: '内容暂不可见', albums }
+    return { ...EMPTY, status: 'unreachable', error: '内容暂不可见', albums, articles }
   }
 
   // 先看正文区。判的是「实义字」有多少，不是字符长度：一篇长图推送的
@@ -198,7 +267,8 @@ export function judgePage(page: RawPage, parseTime: (text: string) => string | n
       publishedAt: parseTime(page.timeText),
       body: page.body,
       error: '',
-      albums
+      albums,
+      articles
     }
   }
 
@@ -214,7 +284,8 @@ export function judgePage(page: RawPage, parseTime: (text: string) => string | n
       publishedAt: parseTime(page.timeText),
       body: cleaned.slice(0, 3000),
       error: '',
-      albums
+      albums,
+      articles
     }
   }
 
@@ -229,10 +300,11 @@ export function judgePage(page: RawPage, parseTime: (text: string) => string | n
       body: page.body.slice(0, 3000),
       error: '正文为图片，无可抽取文字',
       imageOnly: true,
-      albums
+      albums,
+      articles
     }
   }
-  return { ...EMPTY, status: 'unreachable', error: '正文为空', albums }
+  return { ...EMPTY, status: 'unreachable', error: '正文为空', albums, articles }
 }
 
 /** 渲染后页面里就地取字段的脚本。两条后端共用同一份，避免取数口径分叉 */
@@ -313,12 +385,46 @@ export const PAGE_EXTRACT_SCRIPT = `(() => {
     }
     return out.slice(0, 20)
   })()
+  // 同号其他文章：文末「往期回顾」「推荐阅读」里的链接。
+  // 只收 __biz 与本页一致、且带 mid 的；短链和友号互推一律不收——
+  // 归属不明的链接收进来，就是把别的号的文章算到本校名下。
+  const articles = (() => {
+    const out = []
+    const seen = Object.create(null)
+    const norm = (v) => {
+      try { return decodeURIComponent(v || '') } catch (e) { return v || '' }
+    }
+    const hit = /[?&]__biz=([^&#]+)/.exec(location.search || '')
+    const ownBiz = hit ? norm(hit[1]) : ''
+    document.querySelectorAll('a[href]').forEach((a) => {
+      const href = a.getAttribute('href') || ''
+      if (href.indexOf('/s?') < 0) return
+      let abs = href
+      if (abs.indexOf('//') === 0) abs = 'https:' + abs
+      else if (abs.indexOf('http') !== 0) {
+        try { abs = new URL(href, location.href).href } catch (e) { return }
+      }
+      const b = /[?&]__biz=([^&#]+)/.exec(abs)
+      if (!b) return
+      const biz = norm(b[1])
+      if (ownBiz && biz !== ownBiz) return
+      const mid = /[?&](?:mid|appmsgid)=(\\d+)/.exec(abs)
+      if (!mid) return
+      const idx = /[?&]idx=(\\d+)/.exec(abs)
+      const key = biz + ':' + mid[1] + ':' + (idx ? idx[1] : '1')
+      if (seen[key]) return
+      seen[key] = 1
+      out.push({ url: abs.split('#')[0], key: key })
+    })
+    return out.slice(0, 40)
+  })()
   return {
     title: meta('og:title') || text('#activity-name') || document.title || '',
     author: okName(jsName) || okName(meta('og:article:author')),
     timeText: text('#publish_time'),
     body,
     plain,
-    albums
+    albums,
+    articles
   }
 })()`

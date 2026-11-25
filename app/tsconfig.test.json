@@ -62,6 +62,8 @@
     "src/main/services/benchmark/sogou.ts",
     "src/main/services/benchmark/discover-sogou.ts",
     "src/renderer/src/modules/keywordCloudLayout.ts",
-    "src/main/services/benchmark/album.ts"
+    "src/main/services/benchmark/album.ts",
+    "src/main/services/benchmark/fetcher.ts",
+    "src/main/services/benchmark/service.ts"
   ]
 }

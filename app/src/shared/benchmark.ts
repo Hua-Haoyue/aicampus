@@ -57,7 +57,20 @@ export const BENCH_IPC = {
   benchPurgeSources: 'bench:purge-sources',
   benchSourceSchool: 'bench:source-school',
   benchMarkNotActivity: 'bench:mark-not-activity',
-  benchMarkNotActivityMany: 'bench:mark-not-activity-many'
+  benchMarkNotActivityMany: 'bench:mark-not-activity-many',
+  // ---- 公众号后台全量导出 ----
+  /**
+   * 扫码登录公众号后台（只需一次，登录态存 4 天）。
+   *
+   * 为什么要有这一步：免登录能列文章的接口全死了（profile_ext 回 no session、
+   * homepage 参数错误、搜索引擎对公众号收录归零）。后台发文时的
+   * 「超链接 → 选择其他公众号」是官方功能，登录自己的号就能列出任意号的完整历史。
+   */
+  benchMpLogin: 'bench:mp-login',
+  /** 用登录态把一批号的完整文章列表导出来并入队 */
+  benchMpExport: 'bench:mp-export',
+  /** 只查登录状态，不弹窗——用来决定按钮是「登录」还是「导出」 */
+  benchMpStatus: 'bench:mp-status'
 } as const
 
 /**
@@ -194,6 +207,25 @@ export interface BenchAlbumMineResult {
   duplicated: number
   /** 探针或合集请求失败次数 */
   failed: number
+  /** 人话版结论 */
+  message: string
+}
+
+/**
+ * 公众号后台全量导出的结果。
+ *
+ * 与其它采集结果分开定义：它回答的是「导了几个号、拿到多少篇列表」，
+ * 正文还在后面等着渲染采集，两件事的成功率不是一回事。
+ */
+export interface BenchMpExportResult {
+  /** 实际导出成功的号数 */
+  accounts: number
+  /** 请求了但一个号都没搜到的数量 */
+  missed: number
+  /** 拿到的文章条目总数 */
+  articles: number
+  /** 新入队（库里原来没有）的篇数 */
+  added: number
   /** 人话版结论 */
   message: string
 }
@@ -713,6 +745,23 @@ export interface BenchApi {
   benchMineAlbums(
     options?: { school?: string; maxSources?: number; maxPages?: number; rescanDays?: number }
   ): Promise<BenchAlbumMineResult>
+  /**
+   * 扫码登录公众号后台。会弹一个窗口，用户扫完码才 resolve。
+   *
+   * 只需要做一次：登录态存在独立的持久分区里，应用重启、重装都还在（约 4 天）。
+   */
+  benchMpLogin(): Promise<{ ok: boolean; message: string }>
+  /** 当前是否已有可用登录态。界面用它决定按钮文案，不会弹窗 */
+  benchMpStatus(): Promise<{ logged: boolean }>
+  /**
+   * 用登录态批量导出文章列表并入队。
+   *
+   * 给什么号就导什么号；不给就导库里全部已登记源。只拿列表（标题/时间/链接），
+   * 正文照旧走「跑完队列」渲染采集——后台接口不返回正文。
+   */
+  benchMpExport(
+    options?: { accounts?: { school: string; name: string }[] }
+  ): Promise<BenchMpExportResult>
   /** 后台补数据在干什么。界面定时轮询它，显示「后台正在补第 N 篇 / 已采 M 篇」 */
   benchHarvestStatus(): Promise<BenchHarvestStatus>
   benchProspects(school?: string): Promise<BenchProspectInfo[]>

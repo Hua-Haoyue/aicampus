@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 import type { SyncManager } from '../services/mail/syncManager'
@@ -28,6 +28,7 @@ import { QceRuntime, isLegacyQqPath } from '../services/im/qceRuntime'
 import { IM_IPC } from '../../shared/im'
 import { ImService } from '../services/im/service'
 import { BenchmarkService } from '../services/benchmark/service'
+import { MpAdmin } from '../services/benchmark/mpadmin'
 import { xlsxToCsv } from '../services/benchmark/xlsx'
 import { registerBenchIpc } from './benchmark'
 import { chatCompletion } from '../services/ai/analyzer'
@@ -88,6 +89,8 @@ export function registerIpc(
    * 进度本身存在库里，所以断电、关窗口都不丢，下次打开接着采，不需要额外记「采到哪」。
    */
   benchmarkService.startHarvest(120_000)
+  // 公众号后台导出：登录窗口按需打开，实例常驻以保住 token
+  const mpAdmin = new MpAdmin()
   registerBenchIpc(ipcMain, benchmarkService, {
     /**
      * 选一份文章列表读进来。
@@ -128,6 +131,17 @@ export function registerIpc(
         }
       }
       return { path: file, text }
+    },
+    /**
+     * 公众号后台全量导出。
+     *
+     * 只有这条能拿到「某个号发过的每一篇」——免登录的接口全死了。
+     * 需要用户扫一次码，但扫码是为了**我们自己**能采，客户那边装包即用。
+     */
+    mp: {
+      isLogged: () => mpAdmin.logged,
+      login: (parent) => mpAdmin.openLogin((parent as BrowserWindow | null) ?? null),
+      exportOne: (school, name, onProgress) => mpAdmin.exportAccount(school, name, onProgress)
     }
   })
 

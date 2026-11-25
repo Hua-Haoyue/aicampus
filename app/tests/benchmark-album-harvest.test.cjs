@@ -27,7 +27,9 @@ const {
   markAlbumExpanded,
   albumStats,
   saveAlbum,
-  listAlbums
+  listAlbums,
+  purgeSources,
+  upsertSource
 } = require('../.test-out/main/db/dao/benchmarkDao.js')
 
 /**
@@ -170,5 +172,22 @@ test('albumStats：把「已知几本 / 还差几本 / 一共多少篇」算对'
   assert.equal(s.total, 2)
   assert.equal(s.pending, 1)
   assert.equal(s.articles, 12)
+  db.close()
+})
+
+test('purgeSources：清源时要连合集一起清，否则展开合集必撞外键', (t) => {
+  // 这是实测踩到的：在「数据体检」里清掉一个号之后，bench_album 里还挂着它的行，
+  // 下次展开合集时拿着已经不存在的 source_id 去入队，撞 bench_article 的外键，
+  // 整本合集几十篇一条都插不进去——界面上只表现为「这个合集怎么老是补不出东西」。
+  const dir = mkdtempSync(join(tmpdir(), 'infoagent-purge-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const db = openDatabase(join(dir, 'purge.db'))
+
+  const sid = upsertSource(db, { name: '文都比邻考研心理', school: '复旦大学', category: 'other' })
+  saveAlbum(db, { biz: 'B9', albumId: '990', title: '合辑', sourceId: sid, school: '复旦大学', articleTotal: 0 })
+  assert.equal(pendingAlbums(db, 10).length, 1)
+
+  purgeSources(db, [sid])
+  assert.equal(pendingAlbums(db, 10).length, 0, '源没了，它名下的合集会变成悬空记录')
   db.close()
 })

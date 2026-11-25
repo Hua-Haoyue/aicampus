@@ -498,6 +498,37 @@ function BenchmarkPage(): JSX.Element {
   }
 
   /**
+   * 公众号后台全量导出。
+   *
+   * 为什么值得单独做一个按钮：其它所有通道拿到的都是「点」，
+   * 只有后台接口给的是「面」——某个号发过的每一篇。差别在量级上，
+   * 一个校园号历史上有几百篇，合集最多补几十篇。
+   *
+   * 代价是要扫码。所以第一次点会自动弹登录窗，登录态存 4 天，
+   * 之后几天再点就不用扫了。
+   */
+  const mpExport = (): void => {
+    if (busy) {
+      message.info('上一个动作还没跑完，等它结束再点')
+      return
+    }
+    setProgress({ school: '公众号导出', current: 0, total: 0, account: '', note: '准备中' })
+    void run('mpexport', async () => {
+      const st = await window.api.benchMpStatus()
+      if (!st.logged) {
+        message.info('第一次用需要扫码登录你的公众号，之后 4 天内不用再扫')
+        const login = await window.api.benchMpLogin()
+        if (!login.ok) {
+          message.warning(login.message)
+          return ''
+        }
+      }
+      const r = await window.api.benchMpExport()
+      return r.message
+    })
+  }
+
+  /**
    * 批量深采：一次把多所学校挂机跑完。
    *
    * 学长要的是「一次性把各校三年内的文章都扒到本地」。
@@ -1253,6 +1284,17 @@ function BenchmarkPage(): JSX.Element {
               深挖合集
             </Button>
           </Tooltip>
+          <Tooltip title="用你的公众号后台身份，把每个号发过的全部历史文章列表导进来（标题、时间、链接；正文随后由「跑完队列」采）。这是唯一能拿到「某个号每一篇」的通道。首次要扫一次码，登录态存 4 天">
+            <Button
+              size="small"
+              icon={<CloudDownloadOutlined />}
+              loading={busy === 'mpexport'}
+              disabled={!!busy && busy !== 'mpexport'}
+              onClick={mpExport}
+            >
+              全量导出
+            </Button>
+          </Tooltip>
           <Tooltip title="装好就有点东西可看。这批链接是随软件带的，不用联网去搜">
             <Button size="small" icon={<InboxOutlined />} loading={busy === 'seed'} onClick={importSeeds}>
               导入内置样本
@@ -1968,15 +2010,22 @@ function BenchmarkPage(): JSX.Element {
           所以「找文章」现在经常一条也搜不到，<b>这不是软件坏了</b>。
         </Typography.Paragraph>
         <Typography.Paragraph>
-          <b>还能拿到新文章的只剩一条：公众号合集</b>。作者把系列报道编成合集（迎新、表彰、讲座回顾），
-          合集接口不需要登录态，能把整本的条目列出来。
-          软件的做法是：打开该号一篇文章，看它页面里挂了哪些合集，再把整本合集补进队列。
-          <b>这件事采正文的时候就顺手做了</b>，你不用单独点一个按钮——跑着跑着队列会自己变长，就是这个原因。
+          <b>还能拿到新文章的两条路</b>：一是公众号的<b>合集</b>（作者把系列报道编成一本，
+          「迎新」「表彰」「讲座回顾」），二是每篇文末的<b>往期回顾 / 推荐阅读</b>链接。
+          页面已经打开、整页 HTML 已经在手上，链接就长在上面，所以这两件事都是采正文时顺手做的，
+          不额外花流量。<b>队列会自己变长，就是因为这个。</b>
         </Typography.Paragraph>
         <Typography.Paragraph>
-          <b>这条路的边界得说清楚</b>：只有「作者自己建了合集」的号才有得挖；一个号里也常常只有系列报道在合集里，
-          普通单篇推文挖不到。实测 50 个校园号里约 10 个挂了合集，一本合集几十到三百多篇。
-          想拿到某个号的全部历史，这个软件做不到——得看下面那条。
+          <b>真正把量做起来的是往期链接</b>：合集只有「建过合集的号」才有，
+          而几乎每篇推文尾部都挂着同号的其他文章——一个号的历史，往往就摊在它自己每篇的结尾。
+          顺着滚，几十条的种子能长到几千条。
+          只收<b>同号</b>的链接，别的号的互推一律不收：收进来就是把别校的文章挂到本校名下。
+        </Typography.Paragraph>
+        <Typography.Paragraph>
+          <b>边界得说清楚</b>：合集只覆盖「作者自己建过」的系列报道，普通单篇挖不到；
+          往期链接取决于这个号发推时挂不挂历史（很多号只挂最近几条）。
+          所以这条路是「越滚越多」，不是「一键扒空」。
+          实测 50 个校园号里约 10 个挂了合集，一本合集几十到三百多篇。
         </Typography.Paragraph>
         <Typography.Paragraph>
           <b>正文</b>：逐篇打开文章页取正文，每篇间隔 2.5–5.5 秒；连续撞上 3 次人机验证会自动停手，

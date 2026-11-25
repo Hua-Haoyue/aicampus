@@ -24,6 +24,28 @@ export interface BenchIpcMainLike {
  */
 export interface BenchFilePicker {
   pickTextFile?: () => Promise<{ path: string; text: string } | null>
+  /**
+   * 公众号后台全量导出。由宿主注入，因为「开窗口等扫码」只有主进程能做，
+   * 而这段注册逻辑要能脱离 Electron 单测。
+   */
+  mp?: {
+    isLogged: () => boolean
+    login: (parent: unknown) => Promise<{ ok: boolean; message: string }>
+    exportOne: (
+      school: string,
+      name: string,
+      onProgress: (note: string) => void
+    ) => Promise<
+      {
+        urlKey: string
+        url: string
+        title: string
+        publishedAt: string | null
+        school: string
+        account: string
+      }[]
+    >
+  }
 }
 
 function asFilter(value: unknown): BenchArticleFilter {
@@ -270,4 +292,64 @@ export function registerBenchIpc(
   ipcMain.handle(BENCH_IPC.benchHomeCompare, (_e, articleId: unknown) =>
     typeof articleId === 'number' ? service.homeCompare(articleId) : []
   )
+
+  // ---------------- 公众号后台全量导出 ----------------
+  //
+  // 这条链路存在的理由：免登录能列文章的路已经全断（profile_ext 回 no session、
+  // homepage 参数错误、搜索引擎对公众号收录归零）。后台「超链接→选其他公众号」
+  // 是官方功能，能列出任意号的完整历史。需要扫码，但只在我们这边扫一次。
+
+  ipcMain.handle(BENCH_IPC.benchMpStatus, () => ({ logged: !!deps.mp?.isLogged() }))
+
+  ipcMain.handle(BENCH_IPC.benchMpLogin, async (event: unknown) => {
+    if (!deps.mp) return { ok: false, message: '这个环境打不开登录窗口' }
+    const send = progressTo(event, '公众号登录')
+    send({ current: 1, total: 1, account: '', note: '等待扫码' })
+    const result = await deps.mp.login(event)
+    send({ current: 1, total: 1, account: '', note: result.message })
+    return result
+  })
+
+  ipcMain.handle(BENCH_IPC.benchMpExport, async (event: unknown, options: unknown) => {
+    const empty = { accounts: 0, missed: 0, articles: 0, added: 0 }
+    if (!deps.mp) return { ...empty, message: '这个环境打不开登录窗口' }
+    if (!deps.mp.isLogged()) return { ...empty, message: '还没登录公众号，先点「登录公众号」' }
+
+    const raw = (options ?? {}) as Record<string, unknown>
+    let targets = Array.isArray(raw.accounts)
+      ? (raw.accounts as { school?: unknown; name?: unknown }[])
+          .map((x) => ({ school: String(x?.school ?? ''), name: String(x?.name ?? '').trim() }))
+          .filter((x) => x.name)
+      : []
+    if (!targets.length) targets = service.mpExportTargets()
+    if (!targets.length) return { ...empty, message: '库里还没有登记任何公众号' }
+
+    const total = targets.length
+    const send = progressTo(event, '公众号导出')
+    let accounts = 0
+    let missed = 0
+    let articles = 0
+    let added = 0
+    for (const [i, t] of targets.entries()) {
+      const label = `${t.school} ${t.name}`.trim()
+      send({ current: i + 1, total, account: label, note: '正在搜这个号' })
+      const rows = await deps.mp.exportOne(t.school, t.name, (note) =>
+        send({ current: i + 1, total, account: label, note })
+      )
+      if (!rows.length) {
+        missed += 1
+        continue
+      }
+      accounts += 1
+      articles += rows.length
+      // 一个号的几千条一次性入库：逐条自动提交会让 SQLite 每条都 fsync 一次
+      added += service.importExported(rows)
+      send({ current: i + 1, total, account: label, note: `已入队 ${added} 篇` })
+    }
+
+    const parts = [`导了 ${accounts} 个号，拿到 ${articles} 篇文章`]
+    parts.push(added ? `新入队 ${added} 篇，点「跑完队列」采正文` : '这些文章库里都已经有了')
+    if (missed) parts.push(`${missed} 个号没搜到`)
+    return { accounts, missed, articles, added, message: parts.join('；') }
+  })
 }

@@ -16,7 +16,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { extractAlbumRefsFromHtml, type RawPage } from './page'
+import { extractAlbumRefsFromHtml, extractArticleRefsFromHtml, type RawPage } from './page'
 
 /** 常见安装位置，按顺序试；都没有就抛错，让调用方回退到 Electron 后端 */
 const EDGE_CANDIDATES = [
@@ -194,9 +194,23 @@ export function parseArticleHtml(html: string): RawPage {
     timeText: elementText(html, 'publish_time'),
     body,
     plain: stripTags(bodyHtml).replace(/\s+/g, ' ').slice(0, 3000),
-    // 这条后端拿的是整页 HTML，合集标签都在里面，顺手配对带出去
-    albums: extractAlbumRefsFromHtml(html)
+    // 这条后端拿的是整页 HTML，合集标签和文末往期链接都在里面，顺手配对带出去
+    albums: extractAlbumRefsFromHtml(html),
+    articles: extractArticleRefsFromHtml(html, ownBizOf(html))
   }
+}
+
+/**
+ * 本文自己的 __biz。
+ *
+ * 不能拿「页面上出现的第一个 __biz」：页面里同时有推荐位、友号卡片、
+ * 分享参数，取错了就会把整批往期链接判成别人的号而全部丢掉。
+ * og:url 是文章自己的规范地址，最可靠；退一步用初始化脚本里的 var biz。
+ */
+function ownBizOf(html: string): string {
+  const fromOg = /[?&]__biz=([^&#"']+)/.exec(metaContent(html, 'og:url'))?.[1] ?? ''
+  if (fromOg) return fromOg
+  return /var\s+biz\s*=\s*["']([A-Za-z0-9+/=%]+)["']/.exec(html)?.[1] ?? ''
 }
 
 /** 公众号名不该长这样：带标点的、以「的」结尾的、太短的，都不是名字 */

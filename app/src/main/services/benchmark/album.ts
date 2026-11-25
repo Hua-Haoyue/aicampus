@@ -361,6 +361,16 @@ export async function expandPendingAlbums(
   const maxAlbums = Math.min(Math.max(options.maxAlbums ?? 5, 1), 30)
   const maxPages = Math.min(Math.max(options.maxPages ?? ALBUM_MAX_PAGE, 1), ALBUM_MAX_PAGE)
   const list = pendingAlbums(db, maxAlbums)
+
+  // 合集行上记的 source_id 可能已经不存在了——用户在「数据体检」里清掉那个号之后，
+  // bench_album 里的行还留着。拿这个 id 去入队会撞 bench_article.source_id 的外键，
+  // 一条合集里几十篇会全部插入失败。先探一遍存在性，失效就退回 null（不挂源）。
+  const aliveSources = new Set(
+    (db.prepare('SELECT id FROM bench_source').all() as unknown as { id: number }[]).map((r) => r.id)
+  )
+  const liveSource = (id: number | null): number | null =>
+    id != null && aliveSources.has(id) ? id : null
+
   let albums = 0
   let added = 0
   let duplicated = 0
@@ -396,7 +406,7 @@ export async function expandPendingAlbums(
       const ok = enqueueArticle(db, {
         urlKey,
         url: a.url,
-        sourceId: item.sourceId,
+        sourceId: liveSource(item.sourceId),
         hintSchool: item.school,
         title: a.title,
         publishedAt: a.publishedAt

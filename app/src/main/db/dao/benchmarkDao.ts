@@ -29,6 +29,7 @@ import type {
   BenchStats
 } from '../../../shared/benchmark'
 import { guessSchool } from '../../../shared/benchmark'
+import { belongsToSchool } from '../../../shared/schools'
 import { nowLocal } from '../../../shared/imTime'
 
 // ---------------- 源 ----------------
@@ -95,6 +96,7 @@ export function setSourceEnabled(db: DatabaseSync, id: number, enabled: boolean)
 export function removeSource(db: DatabaseSync, id: number): void {
   db.prepare('DELETE FROM bench_source WHERE id = ?').run(id)
 }
+
 
 /**
  * 改一个公众号的学校归属。
@@ -207,7 +209,17 @@ export function auditSources(db: DatabaseSync, allowedSchools: string[]): BenchS
   }[]
   const allowed = new Set(allowedSchools)
   return rows
-    .filter((r) => r.article_count > 0 && (!r.school || !allowed.has(r.school)))
+    .filter((r) => {
+      if (r.article_count <= 0) return false
+      if (!r.school || !allowed.has(r.school)) return true
+      // 学校归得对，但号名跟这所学校一点不沾边——这是旧版百度搜索留下的坑：
+      // 搜「复旦大学学生会」时，标题里带「复旦」的考研机构软文也会被返回，
+      // 抓到作者名后又猜不出学校，就被当成复旦的号记下了。
+      // 这类号最危险的地方是会自己繁殖：每采一篇就顺着文末往期链接再拉回十几篇
+      // 同号的文章（实测一个考研号拉回 395 条还没拉完），队列永远清不完，
+      // 而界面上看到的是「文章很多、点开全是招生软文」。
+      return !belongsToSchool(r.name, r.school)
+    })
     .map((r) => ({
       id: r.id,
       name: r.name,
@@ -233,6 +245,9 @@ export function purgeSources(
   const marks = clean.map(() => '?').join(',')
   db.exec('BEGIN')
   try {
+    // 合集行挂在源上，源清掉了它就成了悬空记录：
+    // 之后每次展开都会拿着一个不存在的 source_id 去入队，撞外键，整本合集白跑。
+    db.prepare(`DELETE FROM bench_album WHERE source_id IN (${marks})`).run(...clean)
     db.prepare(
       `DELETE FROM bench_activity
         WHERE article_id IN (SELECT id FROM bench_article WHERE source_id IN (${marks}))`
@@ -424,13 +439,32 @@ export function resetUnreachable(db: DatabaseSync, holdMs = 30 * 60 * 1000): num
 export function pendingArticles(
   db: DatabaseSync,
   limit: number
-): { id: number; url: string; hintSchool: string }[] {
+): { id: number; url: string; hintSchool: string; sourceName: string }[] {
+  // 连源名一起带出来：正文采回来时如果作者名被页面吃掉了（已删除、纯图推送），
+  // 上层还得判断「这个号是不是校园号」才敢顺着它往期链接继续滚。
+  // 只看 hint_school 不够——那几个考研号正是挂着一个学校名混进来的。
   const rows = db
     .prepare(
-      "SELECT id, url, COALESCE(hint_school, '') AS hint_school FROM bench_article WHERE status = 'new' ORDER BY id LIMIT ?"
+      `SELECT a.id, a.url, COALESCE(a.hint_school, '') AS hint_school,
+              COALESCE(s.name, '') AS source_name
+         FROM bench_article a
+         LEFT JOIN bench_source s ON s.id = a.source_id
+        WHERE a.status = 'new'
+        ORDER BY a.id
+        LIMIT ?`
     )
-    .all(limit) as unknown as { id: number; url: string; hint_school: string }[]
-  return rows.map((r) => ({ id: r.id, url: r.url, hintSchool: r.hint_school }))
+    .all(limit) as unknown as {
+    id: number
+    url: string
+    hint_school: string
+    source_name: string
+  }[]
+  return rows.map((r) => ({
+    id: r.id,
+    url: r.url,
+    hintSchool: r.hint_school,
+    sourceName: r.source_name
+  }))
 }
 
 export function markFetched(

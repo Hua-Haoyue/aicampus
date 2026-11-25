@@ -302,6 +302,58 @@ export class BenchmarkService {
   }
 
   /**
+   * 把「公众号后台导出」拿到的文章列表入库。
+   *
+   * 这里只入队、不采集：后台接口只返回标题、链接、发布时间，没有正文。
+   * 正文照旧由「跑完队列」渲染采集，走的是同一套解析和抽取，不另起一条路。
+   *
+   * 为什么要包事务：一次导出动辄几千上万条，逐条自动提交的话，
+   * SQLite 每条都要 fsync 一次，几分钟都写不完。包起来是一秒钟的事。
+   */
+  importExported(
+    rows: {
+      urlKey: string
+      url: string
+      title: string
+      publishedAt: string | null
+      school: string
+      account: string
+    }[]
+  ): number {
+    let added = 0
+    this.db.exec('BEGIN')
+    try {
+      for (const r of rows) {
+        const sourceName = r.account || r.school
+        if (!sourceName) continue
+        const sourceId = dao.ensureSourceByName(this.db, sourceName, r.school) ?? null
+        const ok = dao.enqueueArticle(this.db, {
+          urlKey: r.urlKey,
+          url: r.url,
+          sourceId,
+          hintSchool: r.school,
+          title: r.title,
+          publishedAt: r.publishedAt
+        })
+        if (ok) added += 1
+      }
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+    return added
+  }
+
+  /** 导出目标：库里已登记的全部源，按学校分组传回去 */
+  mpExportTargets(): { school: string; name: string }[] {
+    return dao
+      .listSources(this.db)
+      .filter((s) => s.name.trim())
+      .map((s) => ({ school: s.school || '', name: s.name }))
+  }
+
+  /**
    * 数据体检：挑出归属不明的公众号。
    *
    * 不自动清理。机器只知道「这个号没被归到任何一所已知学校」，
@@ -493,10 +545,24 @@ export class BenchmarkService {
               ? dao.ensureSourceByName(this.db, outcome.author, item.hintSchool) ?? undefined
               : undefined
 
+          // 这个号到底是不是这所学校的？
+          //
+          // 判错一次代价极大：某个考研机构的号被挂到「复旦大学」名下之后，
+          // 它文末的往期链接会把整个机构的历史推文一篇篇拉回来（实测 395 条还没拉完），
+          // 队列永远清不完，而界面上看到的是「文章很多、点开全是招生软文」。
+          // 所以「顺着链接往外滚」只对认得出来的校园号做；认不出来的就只采这一篇，
+          // 不让它繁殖。学校为空的（用户手动导入的链接）不设限，那是人自己挑的。
+          const guessed = outcome.author || item.sourceName
+          const onCampus = item.hintSchool
+            ? guessed
+              ? belongsToSchool(guessed, item.hintSchool)
+              : true
+            : true
+
           // 先接住合集，再看正文成不成。
           // 这两件事必须分开：原文已删除、正文是纯图片，页面照样把合集标签渲染出来，
           // 那本合集是真实存在、能拉到整本文章的。跟着正文一起丢掉，等于白丢了最值钱的线索。
-          if (outcome.albums?.length) {
+          if (onCampus && outcome.albums?.length) {
             // 有些合集标签只写 album_id 不写 __biz，用本文自己的 biz 兜底——
             // 合集是挂在号上的，本文所属号就是合集所属号，这个推断在实测里没出过错。
             const fallbackBiz = bizFromUrl(item.url)
@@ -516,6 +582,26 @@ export class BenchmarkService {
                 knownAlbums.add(key)
                 freshAlbums += 1
               }
+            }
+          }
+
+          // 文末的往期链接：同号的其他文章，比合集普遍得多。
+          //
+          // 这是目前唯一能把量做起来的路。合集只覆盖「作者建过合集」的号，
+          // 而几乎每篇文末都有「往期回顾」「推荐阅读」。一个号的历史文章，
+          // 往往就摊在它自己每篇推文的尾部——顺着爬，一个小种子能长成整年。
+          //
+          // 代价只有一个：队列会变长。但库是本地 SQLite，攒几万条也不要紧，
+          // 真正的问题是「能看到的文章太少」，这里宁可多不可少。
+          if (onCampus && outcome.articles?.length) {
+            for (const ref of outcome.articles) {
+              const added = dao.enqueueArticle(this.db, {
+                urlKey: ref.key,
+                url: ref.url,
+                sourceId: sourceId ?? null,
+                hintSchool: item.hintSchool
+              })
+              if (added) result.enqueued = (result.enqueued ?? 0) + 1
             }
           }
 
@@ -598,7 +684,7 @@ export class BenchmarkService {
           maxAlbums: expandLimit,
           onProgress: (p) => onProgress?.({ current: p.current, total: p.total, account: p.account, note: p.note })
         })
-        result.enqueued = expand.added
+        result.enqueued = (result.enqueued ?? 0) + expand.added
       }
       return result
     } finally {
