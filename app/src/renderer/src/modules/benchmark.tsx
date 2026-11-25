@@ -218,7 +218,10 @@ function BenchmarkPage(): JSX.Element {
       keyword: keyword || undefined,
       secondNoticeOnly: secondOnly || undefined,
       from: range === 'all' ? undefined : daysAgo(range === 'year' ? 365 : 180),
-      limit: 200
+      // 一次取 500（DAO 的上限）。原来 200：合集补进来之后单校就有三百多篇，
+      // 列表只给前 200 条，人翻到底会以为「就这么点」——其实后面还有一半没放出来。
+      // 表格本身是前端分页（每页 50），多取三百行不会把页面撑爆。
+      limit: 500
     }),
     [school, kind, keyword, secondOnly, range]
   )
@@ -316,10 +319,19 @@ function BenchmarkPage(): JSX.Element {
     let fetched = 0
     let activities = 0
     let blocked = false
-    // 一次推 13 轮、每轮 15 篇，约 200 篇。
-    // 全量导入之后队列常有几百上千条，按原来的 60 篇截断，用户得点十几次；
-    // 但也别无限跑——中途撞上验证，跑得越久浪费越多。
-    for (let round = 0; round < 13; round++) {
+    /**
+     * 按时间预算跑，而不是按固定轮数。
+     *
+     * 原来写死「13 轮 × 15 篇 ≈ 195 篇」，是因为那时一次最多只能采到几十条。
+     * 现在「抓合集」一次能补进几百篇（实测一轮 +569），固定轮数就变成「点五次才跑完」，
+     * 而且点到第几次都是同一批人干同一件事。
+     *
+     * 但不能无限跑：中途撞上微信验证，跑得越久浪费越多。所以给一个 25 分钟的上限，
+     * 到了就停手、告诉还剩多少，让人自己决定接着跑还是先放着。
+     */
+    const budgetMs = 25 * 60_000
+    const startedAt = Date.now()
+    while (Date.now() - startedAt < budgetMs) {
       const s = await window.api.benchStats()
       // unreachable 也要算活：它们在主进程里会被放回队列重试，
       // 如果只看 pending，剩下一条打不开的死链就永远轮不到重试
@@ -336,9 +348,10 @@ function BenchmarkPage(): JSX.Element {
     }
     // 被拦了就别接着抽：抽的是已经采到的正文，跟搜索无关，但这时候
     // 整条链路都该停下来让人歇一会儿，免得连着两条红字
-    for (let round = 0; round < 13 && !blocked; round++) {
+    while (!blocked && Date.now() - startedAt < budgetMs) {
       if ((await window.api.benchStats()).unparsed <= 0) break
       const r = await window.api.benchExtract(15)
+      if (!r.activities && (await window.api.benchStats()).unparsed === 0) break
       activities += r.activities
     }
     const after = await window.api.benchStats()
@@ -406,6 +419,35 @@ function BenchmarkPage(): JSX.Element {
         return ''
       }
       return `${target.name}：${r.message}`
+    })
+  }
+
+  /**
+   * 合集采集：现在唯一还开着的联网通道。
+   *
+   * 百度、搜狗、公众号历史页都已经不通（2026-11 实测，细节在主进程 album.ts 顶部），
+   * 能拿新文章的只剩合集接口。做法是拿库里已有文章当探针，从文章页里挖出
+   * album_id，再把整本合集的条目补进来——所以它补的是「系列报道」，
+   * 不是「这个号的全部历史」。这一点写进提示里，别让人以为点一下就能扒空一个号。
+   *
+   * 只入队不采正文：这一轮是纯 HTTP，几十秒就能跑完；正文交给「跑完队列」慢慢来。
+   */
+  const mineAlbums = (): void => {
+    if (busy) {
+      message.info('上一个动作还没跑完，等它结束再点')
+      return
+    }
+    setProgress({ school: '全部源', current: 0, total: 0, account: '', note: '准备中（合集）' })
+    void run('albums', async () => {
+      // 手动点按就当作「就是现在要看」：不吃 7 天冷却，否则刚探完的那批号会
+      // 连着几天回一句「没有要探的号」，像是按钮坏了。
+      // 12 个号 ≈ 12 × 4MB，几十秒；按最久没探的排序，点几次会轮遍所有源。
+      const r = await window.api.benchMineAlbums({ maxSources: 12, rescanDays: 0 })
+      if (!r.added) {
+        message.info(r.message)
+        return ''
+      }
+      return r.message
     })
   }
 
@@ -1134,6 +1176,17 @@ function BenchmarkPage(): JSX.Element {
               onClick={() => setDeepBatchOpen(true)}
             >
               批量深采
+            </Button>
+          </Tooltip>
+          <Tooltip title="从已有文章里挖出公众号合集，把整本合集的条目补进库。百度、搜狗都已封，这是目前唯一还能联网拿到新文章的通道；只有挂了合集的号才有得挖">
+            <Button
+              size="small"
+              icon={<BookOutlined />}
+              loading={busy === 'albums'}
+              disabled={!!busy && busy !== 'albums'}
+              onClick={mineAlbums}
+            >
+              抓合集
             </Button>
           </Tooltip>
           <Tooltip title="装好就有点东西可看。这批链接是随软件带的，不用联网去搜">

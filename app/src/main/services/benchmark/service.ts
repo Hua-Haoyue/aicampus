@@ -52,6 +52,8 @@ import type { DiscoverProgress } from './discover'
 import { deepCollectSchool } from './discover-sogou'
 import type { DeepProgress } from './discover-sogou'
 import { readSeeds } from './seeds'
+import { mineAlbums as mineAlbumsFromArticles } from './album'
+import type { AlbumMineProgress, AlbumMineResult } from './album'
 
 /** 抓取一篇的最长等待：超过就当这次没拿到，下次重试 */
 const FETCH_TIMEOUT_MS = 15000
@@ -246,6 +248,28 @@ export class BenchmarkService {
         perAccount: options.perAccount,
         onProgress
       })
+    } finally {
+      this.fetching = false
+    }
+  }
+
+  /**
+   * 合集采集。
+   *
+   * 说清楚它是什么：百度、搜狗、公众号历史页都已经不通（原因写在 album.ts 顶部），
+   * 唯一还能真联网拿到新文章的地方是 appmsgalbum——拿已有文章当探针，从里面挖出
+   * album_id，再把整本合集的条目入队。只有挂了合集的号才有得挖，所以它补的是
+   * 「系列报道」，不是「某个号的全部历史」。这一点必须在界面上写明白，
+   * 否则用户会以为点了就能把这个号扒空。
+   */
+  async mineAlbums(
+    options: { school?: string; maxSources?: number; maxPages?: number; rescanDays?: number } = {},
+    onProgress?: (p: AlbumMineProgress) => void
+  ): Promise<AlbumMineResult> {
+    if (this.fetching) throw new Error('正在采正文，等这一轮跑完再开始')
+    this.fetching = true
+    try {
+      return await mineAlbumsFromArticles(this.db, { ...options, onProgress })
     } finally {
       this.fetching = false
     }

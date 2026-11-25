@@ -208,6 +208,34 @@ export function registerBenchIpc(
     service.seedImport(typeof school === 'string' && school.trim() ? school : undefined)
   )
 
+  /**
+   * 合集采集。
+   *
+   * 参数只有一个可选的 school：不传就按「最久没探过的源」顺序探一批。
+   * 进度照样推回发起窗口——一个源要下一篇 4MB 的文章页，几十个源跑起来要几十秒，
+   * 没有进度就是一块不知道死没死的按钮。
+   */
+  ipcMain.handle(BENCH_IPC.benchMineAlbums, async (event: unknown, options: unknown) => {
+    const raw = (options ?? {}) as Record<string, unknown>
+    const school = typeof raw.school === 'string' && raw.school.trim() ? raw.school.trim() : undefined
+    const num = (key: string): number | undefined =>
+      typeof raw[key] === 'number' ? (raw[key] as number) : undefined
+    const sender = (event as { sender?: { send?: (channel: string, payload: unknown) => void } })
+      ?.sender
+    return service.mineAlbums(
+      { school, maxSources: num('maxSources'), maxPages: num('maxPages'), rescanDays: num('rescanDays') },
+      (p) => {
+        sender?.send?.(BENCH_PROGRESS_CHANNEL, {
+          school: school ?? '全部源',
+          current: p.current,
+          total: p.total,
+          account: p.account,
+          note: p.note
+        })
+      }
+    )
+  })
+
   ipcMain.handle(BENCH_IPC.benchAudit, () => service.audit())
 
   // 入参来自渲染进程，只能当它是「一串不知道是什么的东西」处理：

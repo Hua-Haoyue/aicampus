@@ -134,5 +134,40 @@ export const benchmarkMigrations: BenchMigration[] = [
     version: 32,
     name: 'benchmark-known-accounts',
     up: ["ALTER TABLE bench_school ADD COLUMN known_accounts TEXT NOT NULL DEFAULT '[]'"]
+  },
+  {
+    /**
+     * v33：公众号「合集」采集。
+     *
+     * 到 2026-11，百度已经不再对 mp.weixin.qq.com 出 site: 结果（实测返回
+     * 「抱歉，未找到相关结果」，连 site:qq.com 都是 0 条），搜狗的微信检索对
+     * 普通出口 IP 直接返回空响应，公众号历史页 profile_ext 要微信客户端登录态。
+     * 也就是说：三条「找新文章」的路全断了。
+     *
+     * 还能用的只剩合集接口 appmsgalbum —— 它不吃登录态，只要知道 __biz 和
+     * album_id，就能把整本合集的文章（含规范链接）列出来。album_id 藏在文章
+     * 页 HTML 里，所以思路是：拿已有文章当探针，从里面挖出合集，再按合集补齐。
+     *
+     * 覆盖率有限（只有用了合集的号才有），但这是唯一一条能真联网新增文章的路，
+     * 而且纯 HTTP、不开浏览器。album_scan_at 记「这个源什么时候探过」，
+     * 因为探一次要下 4MB 的文章页，不能每次都重扫。
+     */
+    version: 33,
+    name: 'benchmark-albums',
+    up: [
+      'CREATE TABLE IF NOT EXISTS bench_album (' +
+        'id INTEGER PRIMARY KEY AUTOINCREMENT,' +
+        'biz TEXT NOT NULL,' +
+        'album_id TEXT NOT NULL,' +
+        'title TEXT NOT NULL DEFAULT \'\',' +
+        'source_id INTEGER,' +
+        'school TEXT NOT NULL DEFAULT \'\',' +
+        'article_total INTEGER NOT NULL DEFAULT 0,' +
+        'last_synced_at TEXT,' +
+        'created_at TEXT NOT NULL DEFAULT (datetime(\'now\')),' +
+        'UNIQUE(biz, album_id))',
+      'CREATE INDEX IF NOT EXISTS idx_bench_album_source ON bench_album(source_id)',
+      'ALTER TABLE bench_source ADD COLUMN album_scan_at TEXT'
+    ]
   }
 ]

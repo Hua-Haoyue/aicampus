@@ -1062,3 +1062,112 @@ export function homePeerArticleIds(db: DatabaseSync, articleId: number, limit = 
     .all(articleId, articleId, limit) as unknown as { id: number }[]
   return rows.map((r) => r.id)
 }
+
+// ---------- 合集采集（v33） ----------
+
+export interface BenchAlbumRow {
+  id: number
+  biz: string
+  albumId: string
+  title: string
+  sourceId: number | null
+  school: string
+  articleTotal: number
+  lastSyncedAt: string | null
+}
+
+export interface AlbumScanTarget {
+  id: number
+  name: string
+  school: string
+  /** 当探针用的那篇文章地址：能拿到 __biz 和 album_id 就行 */
+  url: string
+}
+
+/**
+ * 挑出还需要探合集的源。
+ *
+ * 每个源只取「最新一篇带 sn 的文章」当探针——合集是按号挂的，探一篇就够，
+ * 探十篇只是把同一批合集重复挖一遍还多下 36MB。
+ *
+ * 扫过的源按天数跳过：探一次要下 4MB 的完整文章页，一天重扫一遍等于每天
+ * 白烧几十兆流量，而合集的新增是「按篇慢慢长」的，隔几天再看完全够。
+ */
+export function albumScanTargets(
+  db: DatabaseSync,
+  options: { school?: string; days?: number; limit?: number } = {}
+): AlbumScanTarget[] {
+  const days = Math.max(options.days ?? 7, 0)
+  const limit = Math.min(Math.max(options.limit ?? 60, 1), 200)
+  const args: string[] = []
+  let where =
+    "WHERE a.id = (SELECT MAX(a2.id) FROM bench_article a2 WHERE a2.source_id = s.id AND a2.url LIKE '%sn=%')"
+  if (options.school) {
+    where += ' AND s.school = ?'
+    args.push(options.school)
+  }
+  // 扫过的先排后面，一次点下去优先照顾没探过的源
+  // days <= 0 表示「不管冷却」：写进 SQL 的 datetime('now','-0 days') 会把
+  // 同一秒刚探过的源也算成没到冷却（now 不早于 now），于是「强制重扫」永远扫不到它。
+  const cooldown =
+    days > 0
+      ? `AND (s.album_scan_at IS NULL OR s.album_scan_at < datetime('now', '-${days} days'))`
+      : ''
+  const rows = db
+    .prepare(
+      `SELECT s.id, s.name, s.school, a.url
+         FROM bench_source s
+         JOIN bench_article a ON a.source_id = s.id
+         ${where}
+           ${cooldown}
+         ORDER BY s.album_scan_at IS NOT NULL, s.id
+         LIMIT ?`
+    )
+    .all(...args, limit) as unknown as AlbumScanTarget[]
+  return rows
+}
+
+/** 记下「这个源探过了」。探到 0 本合集也算探过，否则每次都会重新下那 4MB */
+export function markAlbumScanned(db: DatabaseSync, sourceId: number): void {
+  db.prepare("UPDATE bench_source SET album_scan_at = datetime('now') WHERE id = ?").run(sourceId)
+}
+
+export function knownAlbumKeys(db: DatabaseSync): Set<string> {
+  const rows = db.prepare('SELECT biz, album_id FROM bench_album').all() as unknown as {
+    biz: string
+    album_id: string
+  }[]
+  return new Set(rows.map((r) => `${r.biz}:${r.album_id}`))
+}
+
+export function saveAlbum(
+  db: DatabaseSync,
+  input: {
+    biz: string
+    albumId: string
+    title: string
+    sourceId: number | null
+    school: string
+    articleTotal: number
+  }
+): void {
+  db.prepare(
+    `INSERT INTO bench_album (biz, album_id, title, source_id, school, article_total, last_synced_at)
+     VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+     ON CONFLICT(biz, album_id) DO UPDATE SET
+       title = excluded.title,
+       source_id = COALESCE(excluded.source_id, bench_album.source_id),
+       school = CASE WHEN excluded.school <> '' THEN excluded.school ELSE bench_album.school END,
+       article_total = excluded.article_total,
+       last_synced_at = datetime('now')`
+  ).run(input.biz, input.albumId, input.title, input.sourceId, input.school, input.articleTotal)
+}
+
+export function listAlbums(db: DatabaseSync, school?: string): BenchAlbumRow[] {
+  const sql =
+    'SELECT id, biz, album_id AS albumId, title, source_id AS sourceId, school, article_total AS articleTotal, last_synced_at AS lastSyncedAt FROM bench_album' +
+    (school ? ' WHERE school = ?' : '') +
+    ' ORDER BY article_total DESC, id'
+  const rows = (school ? db.prepare(sql).all(school) : db.prepare(sql).all()) as unknown as BenchAlbumRow[]
+  return rows
+}

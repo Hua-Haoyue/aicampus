@@ -35,6 +35,13 @@ export const BENCH_IPC = {
   benchDiscover: 'bench:discover',
   /** 搜狗深度采集：一个号翻到底，正文当场入库 */
   benchDeepCollect: 'bench:deep-collect',
+  /**
+   * 合集采集：从已有文章里挖 album_id，再把整本合集的条目入队。
+   *
+   * 这是 2026-11 之后唯一还能真联网新增文章的通道——百度、搜狗、历史页全断，
+   * 只有 appmsgalbum 还开着，且不需要登录态。
+   */
+  benchMineAlbums: 'bench:mine-albums',
   benchProspects: 'bench:prospects',
   benchSeedImport: 'bench:seed-import',
   benchHomeCompare: 'bench:home-compare',
@@ -157,6 +164,30 @@ export interface BenchDiscoverResult {
    */
   blocked: boolean
   /** 人话版的收工原因，直接显示给用户 */
+  message: string
+}
+
+/**
+ * 合集采集的结果。
+ *
+ * 和 BenchDiscoverResult 分开定义，是因为它回答的问题不一样：
+ * 那边是「搜了几个号、搜到几条」，这边是「探了几个号、挖出几本合集、补了几篇」。
+ * 混成一个类型会让界面被迫显示一堆用不上的零。
+ */
+export interface BenchAlbumMineResult {
+  /** 实际探了几个号（每个号下一篇文章页，从里面挖合集） */
+  sources: number
+  /** 新发现的合集本数 */
+  albumsFound: number
+  /** 真正读到条目的合集本数 */
+  albumsRead: number
+  /** 新入队的文章数 */
+  added: number
+  /** 库里已有的重复条目 */
+  duplicated: number
+  /** 探针或合集请求失败次数 */
+  failed: number
+  /** 人话版结论 */
   message: string
 }
 
@@ -624,6 +655,15 @@ export interface BenchApi {
     name: string,
     options?: { accounts?: string[]; limit?: number; perAccount?: number }
   ): Promise<BenchDiscoverResult & { fetched: number }>
+  /**
+   * 合集采集（唯一还开着的联网通道）。
+   *
+   * 不给学校就按「最久没探过的源」顺序探一批；给了学校只探这所。
+   * 只入队不采正文，返回后再点「跑完队列」。
+   */
+  benchMineAlbums(
+    options?: { school?: string; maxSources?: number; maxPages?: number; rescanDays?: number }
+  ): Promise<BenchAlbumMineResult>
   benchProspects(school?: string): Promise<BenchProspectInfo[]>
   /** 导入内置样本链接（随安装包带的一批已知可用链接），按学校过滤 */
   benchSeedImport(school?: string): Promise<BenchImportResult>

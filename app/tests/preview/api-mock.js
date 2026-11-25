@@ -12,7 +12,7 @@
   const mode = () => window.__MOCK_MODE__ || 'empty'
 
   const empty = {
-    appInfo: { version: '1.0.6', userDataPath: 'C:\\Users\\demo\\AppData\\Roaming\\zhishu', platform: 'win32', electron: '44.0.0', chrome: '140.0.0' },
+    appInfo: { version: '1.0.7', userDataPath: 'C:\\Users\\demo\\AppData\\Roaming\\zhishu', platform: 'win32', electron: '44.0.0', chrome: '140.0.0' },
     settingsGet: { aiConfigured: false },
     settingsSet: { ok: true },
     aiProvidersList: [],
