@@ -367,11 +367,16 @@ export function listArticles(db: DatabaseSync, filter: BenchArticleFilter): Benc
   if (filter.secondNoticeOnly) {
     where.push('act.is_second_notice = 1')
   }
+  if (filter.activityOnly) {
+    // 用 act.article_id 而不是 a.is_activity：后者是采集阶段的初判，
+    // 抽取改判之后不会同步，只有活动表里有行才是真的抽出了活动
+    where.push('act.article_id IS NOT NULL')
+  }
   if (filter.keyword) {
     where.push('a.title LIKE ?')
     args.push(`%${filter.keyword}%`)
   }
-  const limit = Math.min(Math.max(filter.limit ?? 100, 1), 500)
+  const limit = Math.min(Math.max(filter.limit ?? 100, 1), 1200)
   const offset = Math.max(filter.offset ?? 0, 0)
   const sql =
     ARTICLE_SELECT +

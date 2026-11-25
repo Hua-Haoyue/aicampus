@@ -18,7 +18,8 @@ export const PREF = {
   activeConversation: 'zhishu.activeConversation',
   panelSnapshot: 'zhishu.panel.snapshot.v1',
   keywordView: 'zhishu.keywordView',
-  benchRange: 'zhishu.bench.range'
+  benchRange: 'zhishu.bench.range',
+  benchActivityOnly: 'zhishu.bench.activityOnly'
 } as const
 
 const LEGACY_PREFIX = 'infoagent.'

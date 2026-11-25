@@ -11,6 +11,7 @@ import { SettingsStore } from './store/settings'
 import { createTray } from './tray'
 import { createConfirmedExternalOpener } from './services/externalLinkSafety'
 import { registerExternalOpener } from './services/externalOpen'
+import { disposeFetcher } from './services/benchmark/fetcher'
 import { ZHIHU_PARTITION } from '../shared/zhihu'
 import { APP_ID, APP_NAME, prepareUserData } from './brand'
 import type { Tray } from 'electron'
@@ -324,5 +325,15 @@ if (!gotLock) {
   // 托盘常驻：窗口全部关闭不退出；无托盘时恢复默认退出行为
   app.on('window-all-closed', () => {
     if (!tray) app.quit()
+  })
+
+  // 采集用的两个隐藏窗口要主动收掉。它们是真实的 Chromium 窗口，
+  // 留着会拖住进程退出——用户点了退出、任务管理器里还剩几个进程，很吓人
+  app.on('before-quit', () => {
+    try {
+      disposeFetcher()
+    } catch {
+      /* 已经在退出了，收不掉也不该拦住 */
+    }
   })
 }

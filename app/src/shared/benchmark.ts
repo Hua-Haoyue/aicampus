@@ -290,6 +290,14 @@ export interface BenchArticleFilter {
   to?: string
   /** 只看二次通知 */
   secondNoticeOnly?: boolean
+  /**
+   * 只看已经抽成活动的。
+   *
+   * 库里两千多篇里，真正是「一场活动」的只有四五百篇，其余是招生简章、
+   * 改革公示、毕业故事——它们该留着（也许哪天要翻原文），但不该跟活动混在
+   * 一张表里平铺。默认只显示活动，是让客户第一眼看到的是能用的东西。
+   */
+  activityOnly?: boolean
   /** 关键词语义筛选交给上层，这里只做标题 LIKE */
   keyword?: string
   limit?: number
@@ -334,6 +342,15 @@ export interface BenchFetchResult {
    * 队列会变长而不是变短——这不是 bug，是越抓越多。
    */
   enqueued?: number
+  /**
+   * 这一轮采到正文后当场抽出来的活动数。
+   *
+   * 采集和抽取原来是两件事：先把队列采完，再回头逐篇抽。结果是积压三百篇时，
+   * 25 分钟预算全花在采上，抽取一步都轮不到——用户看着「采到 250 篇」，
+   * 活动库里却只有 49 条，以为软件抓不到东西。
+   * 现在采到一篇就地抽一篇，这个数就是当场变现的部分。
+   */
+  activities?: number
 }
 
 /**

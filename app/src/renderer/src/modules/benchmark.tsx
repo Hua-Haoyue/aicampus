@@ -176,6 +176,21 @@ function BenchmarkPage(): JSX.Element {
   const [keyword, setKeyword] = useState('')
   const [secondOnly, setSecondOnly] = useState(false)
   /**
+   * 只看活动，默认开。
+   *
+   * 库里的两千多篇里，四分之三是招生简章、改革公示、毕业故事这类——
+   * 它们不是废数据（点进原文还有用），但和活动混在一张表里平铺，
+   * 客户第一眼就是一堆带「—」的行，结论必然是「内容很零碎」。
+   * 默认只显示抽成活动的，把「能用的」先摆出来；想看全部就关掉。
+   */
+  const [activityOnly, setActivityOnly] = useState(() => {
+    const saved = window.localStorage.getItem(PREF.benchActivityOnly)
+    return saved !== '0'
+  })
+  useEffect(() => {
+    window.localStorage.setItem(PREF.benchActivityOnly, activityOnly ? '1' : '0')
+  }, [activityOnly])
+  /**
    * 时间窗口。默认「全部」：库里这 39 场是跨年份采的，默认给近一年只剩 7 场，
    * 简报一下就薄了。想看一年自己切，切过之后记住，不必每次重开都再点一遍。
    */
@@ -220,13 +235,14 @@ function BenchmarkPage(): JSX.Element {
       kind: kind || undefined,
       keyword: keyword || undefined,
       secondNoticeOnly: secondOnly || undefined,
+      activityOnly: activityOnly || undefined,
       from: range === 'all' ? undefined : daysAgo(range === 'year' ? 365 : 180),
       // 一次取 500（DAO 的上限）。原来 200：合集补进来之后单校就有三百多篇，
       // 列表只给前 200 条，人翻到底会以为「就这么点」——其实后面还有一半没放出来。
       // 表格本身是前端分页（每页 50），多取三百行不会把页面撑爆。
-      limit: 500
+      limit: 1200
     }),
-    [school, kind, keyword, secondOnly, range]
+    [school, kind, keyword, secondOnly, activityOnly, range]
   )
 
   const [loadError, setLoadError] = useState('')
@@ -1350,6 +1366,12 @@ function BenchmarkPage(): JSX.Element {
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
           />
+          <Space size={4}>
+            <Switch size="small" checked={activityOnly} onChange={setActivityOnly} />
+            <Tooltip title="关掉可以看到库里的全部文章，包括招生简章、公示、毕业故事这些不是活动的稿子">
+              <span>只看活动</span>
+            </Tooltip>
+          </Space>
           <Space size={4}>
             <Switch size="small" checked={secondOnly} onChange={setSecondOnly} />
             <span>只看二次通知</span>

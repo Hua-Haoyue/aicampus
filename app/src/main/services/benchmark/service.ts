@@ -431,8 +431,12 @@ export class BenchmarkService {
       deleted: 0,
       unreachable: 0,
       blocked: false,
-      enqueued: 0
+      enqueued: 0,
+      activities: 0
     }
+    // 这一批统一用一份配置。每篇都去读一遍设置，等于每篇都开一次文件——
+    // 而且用户中途改配置时，同一批里会出现前后两种判定标准。
+    const cfg = await this.aiConfig().catch(() => null)
     let blockedStreak = 0
     // 这批开始前库里已知的合集。登记时拿来判断「这本是新遇见的」，
     // 只有新遇见的才值得当场展开——已经展开过的再拉一遍纯属浪费。
@@ -444,96 +448,142 @@ export class BenchmarkService {
       // 实际上永远不会重试，那句提示是假的；「跑完队列」也永远清不掉它们。
       dao.resetUnreachable(this.db)
       const queue = dao.pendingArticles(this.db, Math.min(Math.max(limit, 1), 200))
-      for (const [i, item] of queue.entries()) {
-        if (i > 0) await sleep(GAP_MIN_MS + Math.random() * (GAP_MAX_MS - GAP_MIN_MS))
-        onProgress?.({
-          current: i + 1,
-          total: queue.length,
-          // 这一批还没采到正文，标题未知。显示学校比显示链接尾段有用得多
-          // ——「mp.weixin.qq.com/s?__biz=MzA5...」对谁都没有意义。
-          account: item.hintSchool,
-          note: ''
-        })
-        const outcome = await fetchArticle(item.url, { timeoutMs: FETCH_TIMEOUT_MS })
-        const sourceId =
-          outcome.status === 'ok'
-            ? dao.ensureSourceByName(this.db, outcome.author, item.hintSchool) ?? undefined
-            : undefined
 
-        // 先接住合集，再看正文成不成。
-        // 这两件事必须分开：原文已删除、正文是纯图片，页面照样把合集标签渲染出来，
-        // 那本合集是真实存在、能拉到整本文章的。跟着正文一起丢掉，等于白丢了最值钱的线索。
-        if (outcome.albums?.length) {
-          // 有些合集标签只写 album_id 不写 __biz，用本文自己的 biz 兜底——
-          // 合集是挂在号上的，本文所属号就是合集所属号，这个推断在实测里没出过错。
-          const fallbackBiz = bizFromUrl(item.url)
-          for (const ref of outcome.albums) {
-            const biz = ref.biz || fallbackBiz
-            if (!biz) continue
-            const key = `${biz}:${ref.albumId}`
-            const isNew = !knownAlbums.has(key)
-            dao.noteAlbumRef(this.db, {
-              biz,
-              albumId: ref.albumId,
-              title: ref.title,
-              sourceId: sourceId ?? null,
-              school: item.hintSchool
-            })
-            if (isNew) {
-              knownAlbums.add(key)
-              freshAlbums += 1
+      /**
+       * 两路并行。
+       *
+       * 原来一篇一篇串着跑：每篇 2.5–5.5 秒间隔 + 一两秒渲染，一千篇要一个半小时，
+       * 用户看着进度条一小时挪一点，说「采集很慢」完全合理。
+       *
+       * 提速不能靠压短间隔——那是绕过微信的限流阈值，撞一次验证就要歇二十分钟，
+       * 得不偿失。改成两路各按原来的节奏走：一个窗口在等网络，另一个正好在解析，
+       * 空档互相填上，吞吐翻倍而单条请求的频率没变。
+       *
+       * 为什么停在两路：本机只有一个出口 IP，四路同时敲微信，
+       * 和「同一个访客每秒点开四篇」没区别，那是主动去要验证码。
+       */
+      const WORKERS = 2
+      let nextIndex = 0
+      let done = 0
+      let stop = false
+
+      const worker = async (): Promise<void> => {
+        let seen = 0
+        for (;;) {
+          if (stop) return
+          const i = nextIndex++
+          if (i >= queue.length) return
+          const item = queue[i]
+          // 每路自己数：第一轮不等（两路同时起跑），之后各自按间隔走。
+          // 两路共用一个计数器会让它们同步醒、同步发，等于没并行。
+          if (seen++ > 0) await sleep(GAP_MIN_MS + Math.random() * (GAP_MAX_MS - GAP_MIN_MS))
+          if (stop) return
+          done += 1
+          onProgress?.({
+            current: done,
+            total: queue.length,
+            // 这一批还没采到正文，标题未知。显示学校比显示链接尾段有用得多
+            // ——「mp.weixin.qq.com/s?__biz=MzA5...」对谁都没有意义。
+            account: item.hintSchool,
+            note: ''
+          })
+          const outcome = await fetchArticle(item.url, { timeoutMs: FETCH_TIMEOUT_MS })
+          const sourceId =
+            outcome.status === 'ok'
+              ? dao.ensureSourceByName(this.db, outcome.author, item.hintSchool) ?? undefined
+              : undefined
+
+          // 先接住合集，再看正文成不成。
+          // 这两件事必须分开：原文已删除、正文是纯图片，页面照样把合集标签渲染出来，
+          // 那本合集是真实存在、能拉到整本文章的。跟着正文一起丢掉，等于白丢了最值钱的线索。
+          if (outcome.albums?.length) {
+            // 有些合集标签只写 album_id 不写 __biz，用本文自己的 biz 兜底——
+            // 合集是挂在号上的，本文所属号就是合集所属号，这个推断在实测里没出过错。
+            const fallbackBiz = bizFromUrl(item.url)
+            for (const ref of outcome.albums) {
+              const biz = ref.biz || fallbackBiz
+              if (!biz) continue
+              const key = `${biz}:${ref.albumId}`
+              const isNew = !knownAlbums.has(key)
+              dao.noteAlbumRef(this.db, {
+                biz,
+                albumId: ref.albumId,
+                title: ref.title,
+                sourceId: sourceId ?? null,
+                school: item.hintSchool
+              })
+              if (isNew) {
+                knownAlbums.add(key)
+                freshAlbums += 1
+              }
             }
           }
-        }
 
-        if (outcome.status === 'ok') {
-          dao.markFetched(this.db, item.id, {
-            title: outcome.title,
-            author: outcome.author,
-            publishedAt: outcome.publishedAt,
-            body: outcome.body,
-            sourceId
-          })
-          // 抓到真名了，记下来。下次找这所学校就不用再赌名字对不对。
-          //
-          // 但必须确认这个号确实属于这所学校：从「上海科技大学」的搜索里，
-          // 一样能搜出「北京科技大学」的文章。旧版只排除「猜出了别的学校」的情况，
-          // 而「东林林院团委」「上海市建青实验学校」这种猜不出校名的号就被放行了，
-          // 于是被错记到华东师大、华理名下，之后每一轮都去采它们的稿子。
-          // 现在改成「号名里必须带这所学校的名字（含简称）才记」，认不出就不记。
-          if (outcome.author && item.hintSchool && belongsToSchool(outcome.author, item.hintSchool)) {
-            dao.rememberAccount(this.db, item.hintSchool, outcome.author)
-          }
-          if (outcome.imageOnly) {
-            dao.markSkipped(this.db, item.id, outcome.error)
-            result.imageOnly += 1
-          } else {
-            result.fetched += 1
-          }
-          blockedStreak = 0
-        } else {
-          dao.markFetchFailed(
-            this.db,
-            item.id,
-            outcome.status === 'deleted' ? 'deleted' : 'unreachable',
-            outcome.error
-          )
-          if (outcome.status === 'deleted') {
-            result.deleted += 1
+          if (outcome.status === 'ok') {
+            dao.markFetched(this.db, item.id, {
+              title: outcome.title,
+              author: outcome.author,
+              publishedAt: outcome.publishedAt,
+              body: outcome.body,
+              sourceId
+            })
+            // 抓到真名了，记下来。下次找这所学校就不用再赌名字对不对。
+            //
+            // 但必须确认这个号确实属于这所学校：从「上海科技大学」的搜索里，
+            // 一样能搜出「北京科技大学」的文章。旧版只排除「猜出了别的学校」的情况，
+            // 而「东林林院团委」「上海市建青实验学校」这种猜不出校名的号就被放行了，
+            // 于是被错记到华东师大、华理名下，之后每一轮都去采它们的稿子。
+            // 现在改成「号名里必须带这所学校的名字（含简称）才记」，认不出就不记。
+            if (outcome.author && item.hintSchool && belongsToSchool(outcome.author, item.hintSchool)) {
+              dao.rememberAccount(this.db, item.hintSchool, outcome.author)
+            }
+            if (outcome.imageOnly) {
+              dao.markSkipped(this.db, item.id, outcome.error)
+              result.imageOnly += 1
+            } else {
+              result.fetched += 1
+              // 采到就抽。
+              //
+              // 这一步原来要用户再点一次「抽取」，而在积压三百篇的时候，
+              // 「跑完队列」的 25 分钟全花在网络上了，抽取一步都轮不到——
+              // 库里攒着几百篇正文、活动却只有几十条，看上去就是「抓了个寂寞」。
+              // 规则抽取是纯本地的，一篇不到一毫秒，没有任何理由等。
+              const mark = await this.extractOne(
+                item.id,
+                { title: outcome.title, body: outcome.body, publishedAt: outcome.publishedAt },
+                cfg
+              )
+              if (mark === 'activity') result.activities = (result.activities ?? 0) + 1
+            }
             blockedStreak = 0
           } else {
-            result.unreachable += 1
-            if (outcome.error === VERIFY_BLOCKED) {
-              blockedStreak += 1
-              if (blockedStreak >= VERIFY_BREAKER) {
-                // 剩下的没动，保持 new 状态，等会儿还能接着抓
-                result.blocked = true
-                break
+            dao.markFetchFailed(
+              this.db,
+              item.id,
+              outcome.status === 'deleted' ? 'deleted' : 'unreachable',
+              outcome.error
+            )
+            if (outcome.status === 'deleted') {
+              result.deleted += 1
+              blockedStreak = 0
+            } else {
+              result.unreachable += 1
+              if (outcome.error === VERIFY_BLOCKED) {
+                blockedStreak += 1
+                if (blockedStreak >= VERIFY_BREAKER) {
+                  // 剩下的没动，保持 new 状态，等会儿还能接着抓。
+                  // stop 而不是 break：另一条路还在跑，得让它也停
+                  result.blocked = true
+                  stop = true
+                  return
+                }
               }
             }
           }
         }
       }
+
+      await Promise.all(Array.from({ length: WORKERS }, () => worker()))
 
       // 这一批里撞见了新合集，当场把它拉回来。
       //
@@ -633,9 +683,38 @@ export class BenchmarkService {
       }
 
       const stats = dao.stats(this.db)
-      if (stats.pending <= 0 && stats.unreachable <= 0) {
+      // 队列空了不代表没事做：正文可能采回来一大堆、一场活动都没抽。
+      const nothingToFetch = stats.pending <= 0 && stats.unreachable <= 0
+      if (nothingToFetch && stats.unparsed <= 0) {
         this.harvestNote = '队列已清空'
         this.scheduleHarvest(10 * 60_000)
+        return
+      }
+
+      // 存量补抽：正文早就采回来了，只是躺着没变成活动。
+      //
+      // 这是上一版最要命的缺口——后台只采不抽，实测库里攒了 1888 篇正文、
+      // 活动只有 49 条。用户看到的「文章 2000 篇、活动几十场」就是这么来的，
+      // 他完全有理由以为软件抓不到东西。
+      //
+      // 规则抽取是纯本地的，一轮几十篇也就几十毫秒；配了模型就收敛到个位数，
+      // 否则后台会一直卡在等模型回来，采集反而停了。
+      if (stats.unparsed > 0) {
+        const batch = (await this.aiConfig().catch(() => null)) ? 3 : 60
+        try {
+          const r = await this.runExtract(batch)
+          const left = dao.stats(this.db).unparsed
+          this.harvestNote = left
+            ? `补抽了 ${r.activities} 场活动，还剩 ${left} 篇正文待抽`
+            : `存量正文已全部抽完，这轮补出 ${r.activities} 场活动`
+        } catch {
+          /* 抽不动不影响采集本身 */
+        }
+      }
+
+      if (nothingToFetch) {
+        if (stats.unparsed <= 0) this.harvestNote = '队列已清空'
+        this.scheduleHarvest(9_000 + Math.random() * 8_000)
         return
       }
 
@@ -669,6 +748,68 @@ export class BenchmarkService {
 
   // ---------------- 抽取 ----------------
 
+  /**
+   * 抽一篇，入库。
+   *
+   * 采集和「抽取」按钮共用这一处，不是为了让代码短，是为了让两条路给出同一个答案。
+   * 原来只有 runExtract 会抽取，采集采完就把正文撂在那儿；两套判定各走各的，
+   * 迟早会变成「手动抽是活动、自动抽不是」这种谁也说不清的事。
+   *
+   * cfg 为 null 就走规则。规则是纯本地计算，几毫秒，所以可以每采一篇就跑一次；
+   * 配了模型才会走网络，那一步慢，但仍然值得——它认得出「【现场】成功召开…大会」
+   * 这种规则词表看不出来的活动。
+   */
+  private async extractOne(
+    articleId: number,
+    input: { title: string; body: string; publishedAt: string | null },
+    cfg: (AiConfigInput & { ourContext: string }) | null
+  ): Promise<'activity' | 'skipped' | 'failed'> {
+    try {
+      const extracted = cfg
+        ? await extractActivity(cfg, { title: input.title, body: input.body }, cfg.ourContext)
+        : extractByRules({
+            title: input.title,
+            body: input.body,
+            publishedAt: input.publishedAt
+          })
+      if (!extracted.isActivity) {
+        dao.markSkipped(this.db, articleId)
+        return 'skipped'
+      }
+      dao.upsertActivity(this.db, articleId, {
+        kind: extracted.kind,
+        organizer: extracted.organizer,
+        startAt: extracted.startAt,
+        endAt: extracted.endAt,
+        weekNo: extracted.weekNo,
+        location: extracted.location,
+        audience: extracted.audience,
+        orgForm: extracted.orgForm,
+        joinMethod: extracted.joinMethod,
+        coOrganizer: extracted.coOrganizer,
+        duration: extracted.duration,
+        scale: extracted.scale,
+        promoChannels: extracted.promoChannels,
+        agenda: extracted.agenda,
+        highlights: extracted.highlights,
+        isSecondNotice: extracted.isSecondNotice,
+        noticeKind: extracted.noticeKind,
+        migrationFit: extracted.migrationFit,
+        migrationNote: extracted.migrationNote,
+        confidence: extracted.confidence,
+        model: cfg ? cfg.model : 'rule'
+      })
+      return 'activity'
+    } catch (error) {
+      dao.markExtractFailed(
+        this.db,
+        articleId,
+        error instanceof Error ? error.message : String(error)
+      )
+      return 'failed'
+    }
+  }
+
   async runExtract(limit = 20, onProgress?: (p: DiscoverProgress) => void): Promise<BenchExtractResult> {
     if (this.extracting) throw new Error('抽取正在进行中')
     // 没配模型不代表不能抽：退回规则抽取，至少把类型、时间、地点填上。
@@ -690,51 +831,14 @@ export class BenchmarkService {
           account: item.title || '（无标题）',
           note: ''
         })
-        try {
-          const extracted = cfg
-            ? await extractActivity(cfg, { title: item.title, body: item.body }, cfg.ourContext)
-            : extractByRules({
-                title: item.title,
-                body: item.body,
-                publishedAt: item.publishedAt
-              })
-          if (!extracted.isActivity) {
-            dao.markSkipped(this.db, item.id)
-            result.skipped += 1
-            continue
-          }
-          dao.upsertActivity(this.db, item.id, {
-            kind: extracted.kind,
-            organizer: extracted.organizer,
-            startAt: extracted.startAt,
-            endAt: extracted.endAt,
-            weekNo: extracted.weekNo,
-            location: extracted.location,
-            audience: extracted.audience,
-            orgForm: extracted.orgForm,
-            joinMethod: extracted.joinMethod,
-            coOrganizer: extracted.coOrganizer,
-            duration: extracted.duration,
-            scale: extracted.scale,
-            promoChannels: extracted.promoChannels,
-            agenda: extracted.agenda,
-            highlights: extracted.highlights,
-            isSecondNotice: extracted.isSecondNotice,
-            noticeKind: extracted.noticeKind,
-            migrationFit: extracted.migrationFit,
-            migrationNote: extracted.migrationNote,
-            confidence: extracted.confidence,
-            model: cfg ? cfg.model : 'rule'
-          })
-          result.activities += 1
-        } catch (error) {
-          dao.markExtractFailed(
-            this.db,
-            item.id,
-            error instanceof Error ? error.message : String(error)
-          )
-          result.failed += 1
-        }
+        const mark = await this.extractOne(
+          item.id,
+          { title: item.title, body: item.body, publishedAt: item.publishedAt },
+          cfg
+        )
+        if (mark === 'activity') result.activities += 1
+        else if (mark === 'skipped') result.skipped += 1
+        else result.failed += 1
       }
       return result
     } finally {
