@@ -27,7 +27,8 @@ function toView(s: AppSettings): SettingsView {
     keywordSensitivity: s.keywordSensitivity,
     zhihuRecommendCount: s.zhihuRecommendCount,
     zhihuCounterCount: s.zhihuCounterCount,
-    benchOurContext: s.benchOurContext
+    benchOurContext: s.benchOurContext,
+    benchAutoHarvest: s.benchAutoHarvest
   }
 }
 

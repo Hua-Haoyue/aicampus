@@ -42,6 +42,13 @@ export const BENCH_IPC = {
    * 只有 appmsgalbum 还开着，且不需要登录态。
    */
   benchMineAlbums: 'bench:mine-albums',
+  /**
+   * 后台补数据的运行状态。
+   *
+   * 单独开一条查询而不是塞进 stats：stats 是「库里有多少东西」，
+   * 这个是「机器现在在干什么」，两者变化的时机不一样，混在一起会让界面每秒重排一次列表。
+   */
+  benchHarvestStatus: 'bench:harvest-status',
   benchProspects: 'bench:prospects',
   benchSeedImport: 'bench:seed-import',
   benchHomeCompare: 'bench:home-compare',
@@ -319,6 +326,31 @@ export interface BenchFetchResult {
    * 而不是让他看着一串红色的失败标记反复点。
    */
   blocked: boolean
+  /**
+   * 这一轮从采到的文章里顺手发现、并当场展开的合集，给队列新添了多少篇。
+   *
+   * 它是「采集即发现」的产出：客户只点「跑完队列」，软件一边采正文一边
+   * 从文章页里挖合集，挖到就把整本合集补进队列。所以这个数大于 0 时，
+   * 队列会变长而不是变短——这不是 bug，是越抓越多。
+   */
+  enqueued?: number
+}
+
+/**
+ * 后台补数据现在在干什么。
+ *
+ * 为什么界面需要知道：后台是悄无声息跑的，不显示状态的话，用户会看到
+ * 「待采集 900」这个数字自己往下掉，却不知道是谁在动，像是数据在自己跑。
+ */
+export interface BenchHarvestStatus {
+  /** 后台循环是否还醒着（关掉设置、或队列清空后为 false） */
+  running: boolean
+  /** 这次开机以来后台一共采到多少篇 */
+  fetched: number
+  /** 一句话：正在采第几篇、被拦了、还是队列空了 */
+  note: string
+  /** 撞上微信验证后的冷却截止时间（毫秒时间戳），0 表示没在冷却 */
+  cooldownUntil: number
 }
 
 export interface BenchExtractResult {
@@ -664,6 +696,8 @@ export interface BenchApi {
   benchMineAlbums(
     options?: { school?: string; maxSources?: number; maxPages?: number; rescanDays?: number }
   ): Promise<BenchAlbumMineResult>
+  /** 后台补数据在干什么。界面定时轮询它，显示「后台正在补第 N 篇 / 已采 M 篇」 */
+  benchHarvestStatus(): Promise<BenchHarvestStatus>
   benchProspects(school?: string): Promise<BenchProspectInfo[]>
   /** 导入内置样本链接（随安装包带的一批已知可用链接），按学校过滤 */
   benchSeedImport(school?: string): Promise<BenchImportResult>

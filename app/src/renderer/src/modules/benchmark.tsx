@@ -45,6 +45,7 @@ import type {
   BenchAuditResult,
   BenchBrief,
   BenchCompareTopic,
+  BenchHarvestStatus,
   BenchImportResult,
   BenchProgressEvent,
   BenchProspectInfo,
@@ -105,6 +106,8 @@ function BenchmarkPage(): JSX.Element {
   const { message, modal } = AntApp.useApp()
 
   const [stats, setStats] = useState<BenchStats | null>(null)
+  /** 后台补数据的运行状态。它自己在主进程里跑，这里只是每隔几秒问一句 */
+  const [harvest, setHarvest] = useState<BenchHarvestStatus | null>(null)
   const [rows, setRows] = useState<BenchArticleInfo[]>([])
   const [schoolOptions, setSchoolOptions] = useState<string[]>([])
   const [kinds, setKinds] = useState<string[]>([])
@@ -262,6 +265,33 @@ function BenchmarkPage(): JSX.Element {
   useEffect(() => {
     void load()
   }, [load])
+
+  /**
+   * 后台补数据的进度。
+   *
+   * 只刷数字，不重载列表——后台每十几秒采一篇，如果每次都 setRows，
+   * 用户正在看的那一行会跟着跳，翻到第 3 页也会被拽回第 1 页。
+   * 想要新内容自己点「刷新」，那样他知道会发生什么。
+   */
+  useEffect(() => {
+    let alive = true
+    const tick = async (): Promise<void> => {
+      try {
+        const [h, s] = await Promise.all([window.api.benchHarvestStatus(), window.api.benchStats()])
+        if (!alive) return
+        setHarvest(h)
+        setStats(s)
+      } catch {
+        // 主进程还没就绪时问不到，下一轮再说
+      }
+    }
+    void tick()
+    const timer = window.setInterval(() => void tick(), 10_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [])
 
   useEffect(() => {
     void window.api
@@ -976,6 +1006,24 @@ function BenchmarkPage(): JSX.Element {
   })()
 
   /**
+   * 后台那台机器在干什么。
+   *
+   * 必须写出来：后台是悄无声息跑的，不写的话用户会看到「待采集 900」
+   * 这个数字自己往下掉，却不知道是谁在动——那比不动更让人不放心。
+   */
+  const harvestNote = ((): string => {
+    if (!harvest?.running) return ''
+    if (harvest.cooldownUntil > Date.now()) {
+      const min = Math.max(1, Math.ceil((harvest.cooldownUntil - Date.now()) / 60_000))
+      return `后台歇 ${min} 分钟（撞验证了，会自动接着跑）`
+    }
+    if (harvest.fetched > 0) return `后台已补 ${harvest.fetched} 篇`
+    return '后台正在补数据'
+  })()
+
+  const queueLine = [queueNote, harvestNote].filter(Boolean).join(' · ')
+
+  /**
    * 进度条。找账号、采正文、抽字段三件事都慢，共用一条。
    *
    * account 在不同环节含义不同——找账号时是公众号名，采正文时是文章标题，
@@ -1178,7 +1226,7 @@ function BenchmarkPage(): JSX.Element {
               批量深采
             </Button>
           </Tooltip>
-          <Tooltip title="从已有文章里挖出公众号合集，把整本合集的条目补进库。百度、搜狗都已封，这是目前唯一还能联网拿到新文章的通道；只有挂了合集的号才有得挖">
+          <Tooltip title="主动深挖：拿每个号已有的一篇文章当探针，把整页下回来看它挂了哪些合集，再把合集里的文章补进库。采正文时也会顺手做这件事，所以平时不必点；这里的区别是一次铺开多个号、挖的是「还没采过正文」的那些号">
             <Button
               size="small"
               icon={<BookOutlined />}
@@ -1186,7 +1234,7 @@ function BenchmarkPage(): JSX.Element {
               disabled={!!busy && busy !== 'albums'}
               onClick={mineAlbums}
             >
-              抓合集
+              深挖合集
             </Button>
           </Tooltip>
           <Tooltip title="装好就有点东西可看。这批链接是随软件带的，不用联网去搜">
@@ -1242,7 +1290,7 @@ function BenchmarkPage(): JSX.Element {
           >
             抽字段{stats?.unparsed ? `（${stats.unparsed}）` : ''}
           </Button>
-          <Tooltip title="把待采集、待抽取的都推完，一次最多 200 篇；撞上验证会自动停">
+          <Tooltip title="把待采集、待抽取的都推完，一次最多 25 分钟；撞上验证会自动停。采正文的时候会顺手从文章页里挖公众号合集，挖到就把整本合集补进队列——所以跑完一轮队列可能反而变长，这是越抓越多">
             <Button
               icon={<PlayCircleOutlined />}
               loading={busy === 'drain'}
@@ -1255,7 +1303,7 @@ function BenchmarkPage(): JSX.Element {
           <Button onClick={() => void load()} icon={<ReloadOutlined />} disabled={!!busy}>
             刷新
           </Button>
-          <span className="bench-queue">{queueNote}</span>
+          <span className="bench-queue">{queueLine}</span>
         </div>
         {busy === 'fetch' || busy === 'extract' || busy === 'drain' ? progressBar : null}
       </section>
@@ -1891,22 +1939,31 @@ function BenchmarkPage(): JSX.Element {
           点一次「找文章」查其中 5 个，查到的号会记住，下次优先查。
         </Typography.Paragraph>
         <Typography.Paragraph>
-          <b>检索源</b>：两个，百度 + 搜狗微信搜索，取并集。
-          「找文章」走百度，快；「深采」走搜狗，同一个号能翻到近百条，而且结果自带号名和精确发布时间。
-          两套索引收的东西不一样，只用一家会漏掉另一家有的。
+          <b>怎么拿到文章（2026 年 11 月的实情，别按老经验操作）</b>
+          <br />
+          搜索引擎这条路已经封了：百度搜 <Typography.Text code>site:mp.weixin.qq.com</Typography.Text>
+          返回「未找到相关结果」，360 一样，搜狗微信检索对普通网络直接回验证码。
+          所以「找文章」现在经常一条也搜不到，<b>这不是软件坏了</b>。
         </Typography.Paragraph>
         <Typography.Paragraph>
-          <b>文章</b>：只拿搜索引擎已经收录的公开推文。一个号一年发几十条，被收录的常常只有个位数到几十条，
-          所以这里看到的是「能搜到的那些」，不是这个号的全部历史。
-          搜狗单个号最多 10 页约 100 条，这是它的硬顶，翻不出更多。
+          <b>还能拿到新文章的只剩一条：公众号合集</b>。作者把系列报道编成合集（迎新、表彰、讲座回顾），
+          合集接口不需要登录态，能把整本的条目列出来。
+          软件的做法是：打开该号一篇文章，看它页面里挂了哪些合集，再把整本合集补进队列。
+          <b>这件事采正文的时候就顺手做了</b>，你不用单独点一个按钮——跑着跑着队列会自己变长，就是这个原因。
         </Typography.Paragraph>
         <Typography.Paragraph>
-          <b>正文</b>：逐篇打开文章页取正文，每篇间隔 2.5–5.5 秒，一次跑 20 篇；连续撞上 3 次人机验证会自动停手，
-          过二三十分钟再跑。慢是为了不把整批都撞死。「深采」是每篇当场取正文，所以更慢。
+          <b>这条路的边界得说清楚</b>：只有「作者自己建了合集」的号才有得挖；一个号里也常常只有系列报道在合集里，
+          普通单篇推文挖不到。实测 50 个校园号里约 10 个挂了合集，一本合集几十到三百多篇。
+          想拿到某个号的全部历史，这个软件做不到——得看下面那条。
+        </Typography.Paragraph>
+        <Typography.Paragraph>
+          <b>正文</b>：逐篇打开文章页取正文，每篇间隔 2.5–5.5 秒；连续撞上 3 次人机验证会自动停手，
+          过二三十分钟再跑。慢是为了不把整批都撞死。
+          开着「后台自动补数据」（设置 → 常规）的话，软件会按十几秒一篇在后台自己采，关窗口就停、下次接着采。
         </Typography.Paragraph>
         <Typography.Paragraph style={{ marginBottom: 0 }}>
-          <b>要全量历史</b>：搜索引擎的索引本质上到不了「这个号发过的每一篇」。
-          要真的全量，用 wechatDownload 这类带登录态的工具把历史导出成 CSV / Excel，
+          <b>要全量历史</b>：唯一可靠的办法是带登录态的工具。
+          用 wechatDownload 这类工具把某个号的历史导出成 CSV / Excel，
           再到「导入链接」里选那份文件，然后点「跑完队列」挂机采正文。
           导入后列表立刻能看到标题和时间，只是类型、地点这些字段要等抽完才有。
         </Typography.Paragraph>

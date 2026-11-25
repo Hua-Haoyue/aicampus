@@ -1604,6 +1604,8 @@ function GeneralInner() {
   const { mode, setMode, palette, setPalette } = useTheme()
   const [loading, setLoading] = useState(true)
   const [autoLaunch, setAutoLaunch] = useState(true)
+  /** 对标库的后台补数据：默认开，队列自己会走完，不用守着点「跑完队列」 */
+  const [autoHarvest, setAutoHarvest] = useState(true)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -1611,6 +1613,7 @@ function GeneralInner() {
       try {
         const view = await window.api.settingsGet()
         setAutoLaunch(view.autoLaunch)
+        setAutoHarvest(view.benchAutoHarvest)
       } catch (error) {
         message.error('读取常规设置失败：' + errText(error))
       } finally {
@@ -1627,6 +1630,23 @@ function GeneralInner() {
       message.success(view.autoLaunch ? '已开启开机自启动' : '已关闭开机自启动')
     } catch (error) {
       message.error('保存开机自启动设置失败：' + errText(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const doSaveHarvest = async (value: boolean): Promise<void> => {
+    setSaving(true)
+    try {
+      const view = await window.api.settingsSet({ benchAutoHarvest: value })
+      setAutoHarvest(view.benchAutoHarvest)
+      message.success(
+        view.benchAutoHarvest
+          ? '已开启后台补数据，队列会在后台慢慢采完'
+          : '已关闭后台补数据，队列只在点「跑完队列」时前进'
+      )
+    } catch (error) {
+      message.error('保存后台补数据设置失败：' + errText(error))
     } finally {
       setSaving(false)
     }
@@ -1669,6 +1689,22 @@ function GeneralInner() {
           onChange={(checked) => void doSave(checked)}
         />
         <Typography.Text type="secondary">随 Windows 登录自动启动</Typography.Text>
+      </Space>
+      <Alert
+        type="info"
+        showIcon
+        message="后台自动补数据"
+        description="对标库的队列常常有上千篇，手动点「跑完队列」一次只推二十五分钟。开着这个开关，软件在后台按十几秒一篇的节奏自己采，关掉窗口就停，下次打开接着采，不用你守着。每篇要下 3–4MB 的文章页，觉得占网就在这里关掉。"
+      />
+      <Space>
+        <Switch
+          checked={autoHarvest}
+          loading={loading || saving}
+          checkedChildren="开"
+          unCheckedChildren="关"
+          onChange={(checked) => void doSaveHarvest(checked)}
+        />
+        <Typography.Text type="secondary">后台慢慢把对标库的正文补完</Typography.Text>
       </Space>
     </Space>
   )

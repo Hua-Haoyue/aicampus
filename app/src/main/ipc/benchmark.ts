@@ -124,6 +124,9 @@ export function registerBenchIpc(
   )
 
   ipcMain.handle(BENCH_IPC.benchStats, () => service.stats())
+  // 后台补数据的状态。界面隔几秒问一次，不推送——它不是进度条那种要实时的东西，
+  // 推来推去反而会在用户切到别的页面时白耗 IPC
+  ipcMain.handle(BENCH_IPC.benchHarvestStatus, () => service.harvestStatus())
   ipcMain.handle(BENCH_IPC.benchSchools, () => service.schools())
   ipcMain.handle(BENCH_IPC.benchKinds, () => service.kinds())
 

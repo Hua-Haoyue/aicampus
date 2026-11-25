@@ -146,6 +146,16 @@ export interface AppSettings {
    * 「体育馆要提前两周申请」「单场预算上限一万」，这些塞不进结构化表单。
    */
   benchOurContext: string
+  /**
+   * 后台自动补数据。
+   *
+   * 对标库的队列动辄几百上千篇，靠人手点「跑完队列」要坐那儿点十几次，
+   * 每次二十五分钟。开着这个开关，软件就在后台按十几秒一篇的节奏慢慢采，
+   * 关掉窗口就停，下次打开接着采，队列自己会走完。
+   *
+   * 默认开。关掉它的场景是不想占带宽（每篇要下 3–4MB 的完整文章页）。
+   */
+  benchAutoHarvest: boolean
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -168,7 +178,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   zhihuRecommendCount: 3,
   zhihuCounterCount: 3,
   benchOurContext:
-    '上海科技大学，本科生每年级约 400-500 人，学生会生活权益部 10 余人；可用场地有体育馆、报告厅、学生活动中心，需提前申请；活动经费有限，单场预算一般不超过一万元；宣传主要靠校内公众号与班级群。'
+    '上海科技大学，本科生每年级约 400-500 人，学生会生活权益部 10 余人；可用场地有体育馆、报告厅、学生活动中心，需提前申请；活动经费有限，单场预算一般不超过一万元；宣传主要靠校内公众号与班级群。',
+  benchAutoHarvest: true
 }
 
 export type SettingsPatch = Partial<AppSettings>
@@ -211,6 +222,8 @@ export interface SettingsView {
    * 「体育馆要提前两周申请」「单场预算上限一万」，这些塞不进结构化表单。
    */
   benchOurContext: string
+  /** 后台自动补数据（对标库）；关掉后队列只在手动点「跑完队列」时前进 */
+  benchAutoHarvest: boolean
 }
 
 // ---------- 邮件服务商注册表 ----------

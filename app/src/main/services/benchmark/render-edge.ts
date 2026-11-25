@@ -16,7 +16,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { RawPage } from './page'
+import { extractAlbumRefsFromHtml, type RawPage } from './page'
 
 /** 常见安装位置，按顺序试；都没有就抛错，让调用方回退到 Electron 后端 */
 const EDGE_CANDIDATES = [
@@ -48,7 +48,7 @@ const UA =
   'Chrome/126.0.0.0 Safari/537.36'
 
 /** 拉一份渲染后的 HTML。超时或失败都 resolve 空串，由上层判为 unreachable */
-export function renderHtml(url: string, timeoutMs = 40000): Promise<string> {
+function runBrowser(url: string, timeoutMs: number): Promise<string> {
   const browser = findBrowser()
   if (!browser) return Promise.resolve('')
 
@@ -88,6 +88,34 @@ export function renderHtml(url: string, timeoutMs = 40000): Promise<string> {
       resolve(out)
     })
   })
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * 拉一份渲染后的 HTML。超时或失败都 resolve 空串，由上层判为 unreachable。
+ *
+ * 为什么要重试一次：
+ * 连续抓取时实测会出现「成功、失败、成功、失败」的交替规律，失败的每一次都是
+ * 0.1 秒内秒退、拿不到任何 HTML。原因不是页面打不开，而是上一个浏览器进程刚退出、
+ * 它在 user-data-dir 里的单实例锁还没来得及释放，下一个进程一启动就撞上锁然后自杀。
+ *
+ * 这个坑在批量采集里是致命的：一半的成功率意味着队列要跑两倍时间，
+ * 而且失败的那些会被记成「打不开」，界面上看起来像文章出了问题。
+ * 隔一秒半重试一次就能绕开——那时候锁已经放掉了。
+ */
+export async function renderHtml(url: string, timeoutMs = 40000): Promise<string> {
+  // 间隔 3s / 6s 各再来一次。实测撞锁之后锁并不是立刻释放的——`--dump-dom` 模式下
+  // 拿到 close 的只是启动器进程，真正的浏览器进程还在后台收尾，锁要几秒才放掉。
+  // 间隔太短（试过 1.2s / 2.6s）会两次都撞在同一把锁上，白等一轮。
+  // 失败率本来就只有几个百分点，多等这几秒换回来的是一整篇正文，划算。
+  const waits = [0, 3000, 6000]
+  for (const wait of waits) {
+    if (wait) await sleep(wait)
+    const html = await runBrowser(url, timeoutMs)
+    if (html) return html
+  }
+  return ''
 }
 
 const stripTags = (s: string): string =>
@@ -165,7 +193,9 @@ export function parseArticleHtml(html: string): RawPage {
     author,
     timeText: elementText(html, 'publish_time'),
     body,
-    plain: stripTags(bodyHtml).replace(/\s+/g, ' ').slice(0, 3000)
+    plain: stripTags(bodyHtml).replace(/\s+/g, ' ').slice(0, 3000),
+    // 这条后端拿的是整页 HTML，合集标签都在里面，顺手配对带出去
+    albums: extractAlbumRefsFromHtml(html)
   }
 }
 

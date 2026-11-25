@@ -10,6 +10,13 @@
 
 export type FetchStatus = 'ok' | 'deleted' | 'unreachable'
 
+/** 文章页上挂的一本合集。biz 可能为空：有些标签只写 album_id，靠文章自己的 __biz 兜底 */
+export interface PageAlbumRef {
+  biz: string
+  albumId: string
+  title: string
+}
+
 export interface FetchOutcome {
   status: FetchStatus
   title: string
@@ -17,6 +24,14 @@ export interface FetchOutcome {
   publishedAt: string | null
   body: string
   error: string
+  /**
+   * 这一页上顺带看到的合集。
+   *
+   * 为什么挂在抓取结果里：采正文本来就要把整页 HTML 拉下来、渲染一遍，
+   * 合集标签就长在这一页上。不顺手拿走，等于把已经付过钱的东西扔掉，
+   * 之后再专门为「找合集」把同一批页面重下一遍——实测那一轮要多烧几十兆流量。
+   */
+  albums?: PageAlbumRef[]
   /**
    * 纯图推送：页面能正常打开、标题也在，但正文全在图片里，一个字都没抽到。
    * 这不是抓取失败——重试一百次还是空的。调用方应当归档而不是反复重试。
@@ -48,6 +63,46 @@ export interface RawPage {
   timeText: string
   body: string
   plain: string
+  /** 页面上挂的合集，可选：老后端不返回也不能把整次抓取判死 */
+  albums?: PageAlbumRef[]
+}
+
+/**
+ * 从 HTML 里配对 appmsgalbum 链接上的 __biz 与 album_id。
+ *
+ * 为什么不干脆全局搜 album_id：一篇文章的页面里会同时出现好几个号的合集
+ * （页尾推荐、相邻阅读），只拿 id 不拿 biz，就会把 A 号的合集记到 B 号名下，
+ * 之后整本合集都归错学校。所以必须成对地从同一条链接里取。
+ *
+ * 也做过对照：只搜 `album_id=` 而不限定在链接里，会把页面统计脚本里的
+ * 数字串误当 album_id，拉回来是空合集。
+ */
+export function extractAlbumRefsFromHtml(html: string): PageAlbumRef[] {
+  if (!html) return []
+  const out: PageAlbumRef[] = []
+  const seen = new Set<string>()
+  const push = (biz: string, id: string, title: string): void => {
+    if (!id) return
+    const key = `${biz}:${id}`
+    if (seen.has(key)) return
+    seen.add(key)
+    out.push({ biz, albumId: id, title: title.replace(/\s+/g, ' ').trim().slice(0, 80) })
+  }
+  // href 里的 & 常被写成 &amp;，先还原再按 query 解析，否则 __biz 会带着 &amp; 尾巴
+  for (const m of html.matchAll(/appmsgalbum\?[^"'\s<>)]{0,600}/g)) {
+    const query = m[0].replace(/&amp;/g, '&')
+    const id = /(?:^|[?&])album_id=(\d{10,25})/.exec(query)?.[1]
+    if (!id) continue
+    const rawBiz = /(?:^|[?&])__biz=([^&#]+)/.exec(query)?.[1] ?? ''
+    let biz = rawBiz
+    try {
+      biz = decodeURIComponent(rawBiz)
+    } catch {
+      biz = rawBiz
+    }
+    push(biz, id, '')
+  }
+  return out.slice(0, 20)
 }
 
 const EMPTY = { title: '', author: '', publishedAt: null, body: '' }
@@ -118,15 +173,18 @@ const MIN_PLAIN_CHARS = 200
  */
 export function judgePage(page: RawPage, parseTime: (text: string) => string | null): FetchOutcome {
   const plain = page.plain || ''
+  // 合集和「这篇正文好不好」是两件独立的事：原文删了、图多字少，页面上挂的合集照样有效。
+  // 所以不放进任何一条判定分支里，统一挂到结果上带出去。
+  const albums = page.albums ?? []
 
   if (DELETED_MARKERS.some((m) => plain.includes(m))) {
-    return { ...EMPTY, status: 'deleted', error: '原文已删除' }
+    return { ...EMPTY, status: 'deleted', error: '原文已删除', albums }
   }
   if (VERIFY_MARKERS.some((m) => plain.includes(m))) {
-    return { ...EMPTY, status: 'unreachable', error: VERIFY_BLOCKED }
+    return { ...EMPTY, status: 'unreachable', error: VERIFY_BLOCKED, albums }
   }
   if (UNAVAILABLE_MARKERS.some((m) => plain.includes(m))) {
-    return { ...EMPTY, status: 'unreachable', error: '内容暂不可见' }
+    return { ...EMPTY, status: 'unreachable', error: '内容暂不可见', albums }
   }
 
   // 先看正文区。判的是「实义字」有多少，不是字符长度：一篇长图推送的
@@ -139,7 +197,8 @@ export function judgePage(page: RawPage, parseTime: (text: string) => string | n
       author: page.author,
       publishedAt: parseTime(page.timeText),
       body: page.body,
-      error: ''
+      error: '',
+      albums
     }
   }
 
@@ -154,7 +213,8 @@ export function judgePage(page: RawPage, parseTime: (text: string) => string | n
       author: page.author,
       publishedAt: parseTime(page.timeText),
       body: cleaned.slice(0, 3000),
-      error: ''
+      error: '',
+      albums
     }
   }
 
@@ -168,10 +228,11 @@ export function judgePage(page: RawPage, parseTime: (text: string) => string | n
       publishedAt: parseTime(page.timeText),
       body: page.body.slice(0, 3000),
       error: '正文为图片，无可抽取文字',
-      imageOnly: true
+      imageOnly: true,
+      albums
     }
   }
-  return { ...EMPTY, status: 'unreachable', error: '正文为空' }
+  return { ...EMPTY, status: 'unreachable', error: '正文为空', albums }
 }
 
 /** 渲染后页面里就地取字段的脚本。两条后端共用同一份，避免取数口径分叉 */
@@ -208,11 +269,56 @@ export const PAGE_EXTRACT_SCRIPT = `(() => {
     return v
   }
   const jsName = text('#js_name')
+  // 合集：页面上的合集标签、文章尾部的合集卡片、以及初始化 JSON 里都可能带 album_id。
+  // 三者都扫一遍，按 biz+id 去重。这里只取「id 与 biz 成对」的，理由见 page.ts 里的说明。
+  const albums = (() => {
+    const out = []
+    const seen = Object.create(null)
+    const push = (biz, id, title) => {
+      if (!id) return
+      const key = String(biz || '') + ':' + String(id)
+      if (seen[key]) return
+      seen[key] = 1
+      out.push({
+        biz: String(biz || ''),
+        albumId: String(id),
+        title: String(title || '').replace(/\\s+/g, ' ').trim().slice(0, 60)
+      })
+    }
+    const pick = (raw) => {
+      const q = String(raw || '').replace(/&amp;/g, '&')
+      const id = (/(?:^|[?&])album_id=(\\d{10,25})/.exec(q) || [])[1]
+      if (!id) return null
+      let biz = (/(?:^|[?&])__biz=([^&#]+)/.exec(q) || [])[1] || ''
+      try { biz = decodeURIComponent(biz) } catch (e) { /* 留着原样，交给上层兜底 */ }
+      return { biz: biz, id: id }
+    }
+    document.querySelectorAll('a[href*="appmsgalbum"]').forEach((a) => {
+      const hit = pick(a.getAttribute('href'))
+      if (hit) push(hit.biz, hit.id, a.innerText || a.textContent || '')
+    })
+    document.querySelectorAll('[data-album_id],[data-album-id]').forEach((el) => {
+      const id = el.getAttribute('data-album_id') || el.getAttribute('data-album-id')
+      const biz = el.getAttribute('data-biz') || el.getAttribute('data-album-biz') || ''
+      if (id) push(biz, id, el.innerText || el.textContent || '')
+    })
+    if (!out.length) {
+      const html = document.documentElement ? document.documentElement.innerHTML : ''
+      const re = /appmsgalbum\\?[^"'\\s<>)]{0,400}/g
+      let m
+      while ((m = re.exec(html)) && out.length < 20) {
+        const hit = pick(m[0])
+        if (hit) push(hit.biz, hit.id, '')
+      }
+    }
+    return out.slice(0, 20)
+  })()
   return {
     title: meta('og:title') || text('#activity-name') || document.title || '',
     author: okName(jsName) || okName(meta('og:article:author')),
     timeText: text('#publish_time'),
     body,
-    plain
+    plain,
+    albums
   }
 })()`

@@ -1171,3 +1171,93 @@ export function listAlbums(db: DatabaseSync, school?: string): BenchAlbumRow[] {
   const rows = (school ? db.prepare(sql).all(school) : db.prepare(sql).all()) as unknown as BenchAlbumRow[]
   return rows
 }
+
+/**
+ * 登记一本「在采正文时顺手撞见」的合集，暂时不展开。
+ *
+ * 和 saveAlbum 的区别只有一个，但很关键：这里**绝不覆盖 article_total**。
+ * 采一篇正文会反复撞见同一本合集，如果用 saveAlbum 把它写成 0，
+ * 已经展开过的合集会重新变回「待展开」，每采一篇就重拉一遍整本，白白多跑几十次请求。
+ * 所以这条只补名字和归属，什么都不重置。
+ */
+export function noteAlbumRef(
+  db: DatabaseSync,
+  input: { biz: string; albumId: string; title: string; sourceId: number | null; school: string }
+): void {
+  if (!input.biz || !input.albumId) return
+  db.prepare(
+    `INSERT INTO bench_album (biz, album_id, title, source_id, school, article_total, last_synced_at)
+     VALUES (?, ?, ?, ?, ?, 0, NULL)
+     ON CONFLICT(biz, album_id) DO UPDATE SET
+       title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE bench_album.title END,
+       source_id = COALESCE(bench_album.source_id, excluded.source_id),
+       school = CASE WHEN bench_album.school <> '' THEN bench_album.school ELSE excluded.school END`
+  ).run(input.biz, input.albumId, input.title, input.sourceId, input.school)
+}
+
+/**
+ * 已经知道、但还没把条目拉回来过的合集。
+ *
+ * 判据是 article_total = 0：展开过的合集一定大于 0（拉空了的会被标成 -1），
+ * 所以这个条件天然只选中「听说过、没去过」的那些，不会重复劳动。
+ */
+export function pendingAlbums(
+  db: DatabaseSync,
+  limit = 5
+): { biz: string; albumId: string; title: string; sourceId: number | null; school: string }[] {
+  const rows = db
+    .prepare(
+      `SELECT biz, album_id AS albumId, title, source_id AS sourceId, school
+       FROM bench_album
+       WHERE article_total = 0 AND biz <> '' AND album_id <> ''
+       ORDER BY id
+       LIMIT ?`
+    )
+    .all(Math.min(Math.max(limit, 1), 50)) as unknown as {
+    biz: string
+    albumId: string
+    title: string
+    sourceId: number | null
+    school: string
+  }[]
+  return rows
+}
+
+/**
+ * 展开完了记账。-1 表示「拉过了但是空的」：不能写 0，否则下次还会被当成没展开。
+ *
+ * title 要一起写回来：合集名只有真正调过接口才知道（探针阶段只能拿到 id），
+ * 不写回来的话，界面上会是一排「无名合集」，用户根本分不清哪本是迎新哪本是表彰。
+ */
+export function markAlbumExpanded(
+  db: DatabaseSync,
+  biz: string,
+  albumId: string,
+  total: number,
+  title = ''
+): void {
+  db.prepare(
+    `UPDATE bench_album
+     SET article_total = ?,
+         title = CASE WHEN ? <> '' THEN ? ELSE title END,
+         last_synced_at = datetime('now')
+     WHERE biz = ? AND album_id = ?`
+  ).run(total > 0 ? total : -1, title, title, biz, albumId)
+}
+
+/** 合集总数，界面上要能说「已知几本、还有几本没展开」 */
+export function albumStats(db: DatabaseSync): { total: number; pending: number; articles: number } {
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN article_total = 0 THEN 1 ELSE 0 END) AS pending,
+              SUM(CASE WHEN article_total > 0 THEN article_total ELSE 0 END) AS articles
+       FROM bench_album`
+    )
+    .get() as unknown as { total: number | null; pending: number | null; articles: number | null }
+  return {
+    total: Number(row?.total ?? 0),
+    pending: Number(row?.pending ?? 0),
+    articles: Number(row?.articles ?? 0)
+  }
+}

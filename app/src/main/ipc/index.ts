@@ -80,6 +80,14 @@ export function registerIpc(
 
   // 跨校对标库：DB 走 v30 迁移，抓取用隐藏 BrowserWindow（services/benchmark/fetcher）
   const benchmarkService = new BenchmarkService(db, store)
+  /**
+   * 后台补数据：启动两分钟后再开始。
+   *
+   * 延后不是怕它慢，是怕它跟首屏抢：刚打开软件那会儿要读日报、拉邮件、渲染面板，
+   * 这时候再叠一个「下载 4MB 文章页」的任务，用户会觉得整个软件卡。
+   * 进度本身存在库里，所以断电、关窗口都不丢，下次打开接着采，不需要额外记「采到哪」。
+   */
+  benchmarkService.startHarvest(120_000)
   registerBenchIpc(ipcMain, benchmarkService, {
     /**
      * 选一份文章列表读进来。

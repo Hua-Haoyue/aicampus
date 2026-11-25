@@ -27,7 +27,9 @@ import {
   albumScanTargets,
   enqueueArticle,
   knownAlbumKeys,
+  markAlbumExpanded,
   markAlbumScanned,
+  pendingAlbums,
   saveAlbum
 } from '../../db/dao/benchmarkDao'
 
@@ -310,4 +312,111 @@ export async function mineAlbums(db: DatabaseSync, options: AlbumMineOptions = {
           (added ? `新入队 ${added} 篇（${duplicated} 篇已在库里），正文点「跑完队列」采。` : `这 ${duplicated} 篇都已在库里。`)
 
   return { sources, albumsFound, albumsRead, added, duplicated, failed, message }
+}
+
+/**
+ * 从文章地址里取 __biz。合集标签偶尔只写 album_id，就用本文所属号的 biz 顶上。
+ *
+ * 字符集必须带上 %：__biz 是 base64，末尾的 == 在地址栏里会被编码成 %3D%3D，
+ * 只认 [A-Za-z0-9=] 的话会在 % 前面截断，拿到一个缺了 == 的 biz。
+ * 那个字符串看起来没什么问题，只是拿去查合集时永远返回空——最难查的那种错。
+ */
+export function bizFromUrl(url: string): string {
+  const raw = /[?&]__biz=([A-Za-z0-9%=]+)/.exec(url)?.[1] ?? ''
+  if (!raw) return ''
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+export interface ExpandResult {
+  /** 实际展开的合集本数 */
+  albums: number
+  added: number
+  duplicated: number
+  failed: number
+}
+
+/**
+ * 把「已知但没读过的合集」读一遍，条目入队。
+ *
+ * 这些合集是采正文时顺手撞见的（挂在 FetchOutcome.albums 上，由 DAO 的 noteAlbumRef 登记），
+ * 所以这一轮不需要任何探针，也不需要客户多点一次按钮——纯 HTTP，一本合集几十条。
+ *
+ * 和 mineAlbums 的分工：
+ * - mineAlbums 是「主动去挖」，每个号下一整页文章当探针找 album_id；
+ * - 这里是「顺手捡起来的」，成本几乎为零，所以可以在每次采集之后自动跑。
+ */
+export async function expandPendingAlbums(
+  db: DatabaseSync,
+  options: {
+    maxAlbums?: number
+    maxPages?: number
+    onProgress?: (p: AlbumMineProgress) => void
+    shouldStop?: () => boolean
+  } = {}
+): Promise<ExpandResult> {
+  const maxAlbums = Math.min(Math.max(options.maxAlbums ?? 5, 1), 30)
+  const maxPages = Math.min(Math.max(options.maxPages ?? ALBUM_MAX_PAGE, 1), ALBUM_MAX_PAGE)
+  const list = pendingAlbums(db, maxAlbums)
+  let albums = 0
+  let added = 0
+  let duplicated = 0
+  let failed = 0
+
+  for (const [index, item] of list.entries()) {
+    if (options.shouldStop?.()) break
+    options.onProgress?.({
+      current: index + 1,
+      total: list.length,
+      account: item.school,
+      note: `展开合集「${item.title || item.albumId}」`
+    })
+
+    let album
+    try {
+      album = await listAlbumArticles(item.biz, item.albumId, maxPages)
+    } catch {
+      failed += 1
+      // 失败不记账：下次采集还会再撞见它，那时候重试比现在死等更划算
+      continue
+    }
+
+    // 拉回来了但一条有效链接都没有（合集被作者清空、或 id 已失效）。
+    // 标成 -1 而不是 0，否则它永远挂在「待展开」里，每轮都被重试一次。
+    markAlbumExpanded(db, item.biz, item.albumId, album.items.length, album.title)
+    albums += 1
+
+    let fresh = 0
+    for (const a of album.items) {
+      const urlKey = articleUrlKey(a.url)
+      if (!urlKey) continue
+      const ok = enqueueArticle(db, {
+        urlKey,
+        url: a.url,
+        sourceId: item.sourceId,
+        hintSchool: item.school,
+        title: a.title,
+        publishedAt: a.publishedAt
+      })
+      if (ok) {
+        added += 1
+        fresh += 1
+      } else {
+        duplicated += 1
+      }
+    }
+
+    options.onProgress?.({
+      current: index + 1,
+      total: list.length,
+      account: item.school,
+      note: `${album.title || item.title || '合集'}：${fresh ? `新入队 ${fresh} 篇` : '都已在库里'}`
+    })
+    await sleep(GAP_MS)
+  }
+
+  return { albums, added, duplicated, failed }
 }

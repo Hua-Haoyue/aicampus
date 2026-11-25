@@ -18,6 +18,7 @@ import type {
   BenchDiscoverResult,
   BenchExtractResult,
   BenchFetchResult,
+  BenchHarvestStatus,
   BenchImportResult,
   BenchProspectInfo,
   BenchSchoolInfo,
@@ -52,7 +53,7 @@ import type { DiscoverProgress } from './discover'
 import { deepCollectSchool } from './discover-sogou'
 import type { DeepProgress } from './discover-sogou'
 import { readSeeds } from './seeds'
-import { mineAlbums as mineAlbumsFromArticles } from './album'
+import { bizFromUrl, expandPendingAlbums, mineAlbums as mineAlbumsFromArticles } from './album'
 import type { AlbumMineProgress, AlbumMineResult } from './album'
 
 /** 抓取一篇的最长等待：超过就当这次没拿到，下次重试 */
@@ -70,6 +71,16 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 export class BenchmarkService {
   private fetching = false
   private extracting = false
+
+  /** 后台补数据的定时器。null = 没在跑 */
+  private harvestTimer: NodeJS.Timeout | null = null
+  /** 后台正握着采集锁。前台要动手时等它放 */
+  private harvestActive = false
+  private harvestStopped = false
+  /** 撞验证后的冷却截止（毫秒时间戳） */
+  private harvestCooldownUntil = 0
+  private harvestFetched = 0
+  private harvestNote = ''
 
   constructor(
     private readonly db: DatabaseSync,
@@ -269,7 +280,22 @@ export class BenchmarkService {
     if (this.fetching) throw new Error('正在采正文，等这一轮跑完再开始')
     this.fetching = true
     try {
-      return await mineAlbumsFromArticles(this.db, { ...options, onProgress })
+      const mined = await mineAlbumsFromArticles(this.db, { ...options, onProgress })
+      // 探针挖出来的合集 mineAlbums 已经就地展开了；这里补的是另一批：
+      // 采正文时顺手撞见、记在账上但一直没人去读的那些。
+      // 不补这一下，用户点「抓合集」会发现队列没怎么变长，像是按钮坏了。
+      const pending = await expandPendingAlbums(this.db, {
+        maxAlbums: 5,
+        onProgress: (p) => onProgress?.({ current: p.current, total: p.total, account: p.account, note: p.note })
+      })
+      if (!pending.added) return mined
+      return {
+        ...mined,
+        added: mined.added + pending.added,
+        duplicated: mined.duplicated + pending.duplicated,
+        albumsRead: mined.albumsRead + pending.albums,
+        message: `${mined.message}另外把之前采集时发现的 ${pending.albums} 本合集也读了，新入队 ${pending.added} 篇。`
+      }
     } finally {
       this.fetching = false
     }
@@ -379,10 +405,39 @@ export class BenchmarkService {
    * 用户只能对着一个转圈的按钮猜是不是卡死了。
    */
   async runFetch(limit = 20, onProgress?: (p: DiscoverProgress) => void): Promise<BenchFetchResult> {
+    // 后台恰好正在采一篇：等它采完再接手，而不是直接抛「采集正在进行中」。
+    // 后台一篇最多十几秒，用户点了按钮却被告知「有人正在用」，那种感觉像是软件坏了。
+    await this.waitHarvestIdle()
+    return this.fetchBatch(limit, onProgress)
+  }
+
+  private async fetchBatch(
+    limit: number,
+    onProgress?: (p: DiscoverProgress) => void,
+    /**
+     * 这一批最多展开几本新发现的合集。
+     *
+     * 手动点「跑完队列」用 2：用户就在等，多补一点是好事。
+     * 后台用 1：它每十几秒就跑一次，一次铺开两本会让请求量悄悄翻倍，
+     * 而用户并不知道自己在被采——后台的规矩是「慢，但别停」。
+     */
+    expandLimit = 2
+  ): Promise<BenchFetchResult> {
     if (this.fetching) throw new Error('采集正在进行中')
     this.fetching = true
-    const result: BenchFetchResult = { fetched: 0, imageOnly: 0, deleted: 0, unreachable: 0, blocked: false }
+    const result: BenchFetchResult = {
+      fetched: 0,
+      imageOnly: 0,
+      deleted: 0,
+      unreachable: 0,
+      blocked: false,
+      enqueued: 0
+    }
     let blockedStreak = 0
+    // 这批开始前库里已知的合集。登记时拿来判断「这本是新遇见的」，
+    // 只有新遇见的才值得当场展开——已经展开过的再拉一遍纯属浪费。
+    const knownAlbums = dao.knownAlbumKeys(this.db)
+    let freshAlbums = 0
     try {
       // 把挂了一阵的「打不开」放回队列再取。
       // 不做这一步的话，unreachable 就是终态——界面上写着「过一阵会自动重试」，
@@ -400,9 +455,38 @@ export class BenchmarkService {
           note: ''
         })
         const outcome = await fetchArticle(item.url, { timeoutMs: FETCH_TIMEOUT_MS })
+        const sourceId =
+          outcome.status === 'ok'
+            ? dao.ensureSourceByName(this.db, outcome.author, item.hintSchool) ?? undefined
+            : undefined
+
+        // 先接住合集，再看正文成不成。
+        // 这两件事必须分开：原文已删除、正文是纯图片，页面照样把合集标签渲染出来，
+        // 那本合集是真实存在、能拉到整本文章的。跟着正文一起丢掉，等于白丢了最值钱的线索。
+        if (outcome.albums?.length) {
+          // 有些合集标签只写 album_id 不写 __biz，用本文自己的 biz 兜底——
+          // 合集是挂在号上的，本文所属号就是合集所属号，这个推断在实测里没出过错。
+          const fallbackBiz = bizFromUrl(item.url)
+          for (const ref of outcome.albums) {
+            const biz = ref.biz || fallbackBiz
+            if (!biz) continue
+            const key = `${biz}:${ref.albumId}`
+            const isNew = !knownAlbums.has(key)
+            dao.noteAlbumRef(this.db, {
+              biz,
+              albumId: ref.albumId,
+              title: ref.title,
+              sourceId: sourceId ?? null,
+              school: item.hintSchool
+            })
+            if (isNew) {
+              knownAlbums.add(key)
+              freshAlbums += 1
+            }
+          }
+        }
+
         if (outcome.status === 'ok') {
-          const sourceId =
-            dao.ensureSourceByName(this.db, outcome.author, item.hintSchool) ?? undefined
           dao.markFetched(this.db, item.id, {
             title: outcome.title,
             author: outcome.author,
@@ -450,9 +534,136 @@ export class BenchmarkService {
           }
         }
       }
+
+      // 这一批里撞见了新合集，当场把它拉回来。
+      //
+      // 这是「越抓越多」的关键一步：不展开的话，「发现合集」和「拿到文章」
+      // 之间永远隔着一个按钮，客户点完「跑完队列」还是得再点「抓合集」再点一次。
+      // 放在这一批结束之后（而不是每篇之后）是为了让它有明确的节奏：
+      // 采 15 篇 → 补一批线索 → 继续采。一轮两本，不会把网络拖成串行。
+      //
+      // 被微信拦下时不展开：这时候连正文都拿不到，再去请求合集接口只会让冷却更久。
+      if (freshAlbums > 0 && !result.blocked) {
+        const expand = await expandPendingAlbums(this.db, {
+          maxAlbums: expandLimit,
+          onProgress: (p) => onProgress?.({ current: p.current, total: p.total, account: p.account, note: p.note })
+        })
+        result.enqueued = expand.added
+      }
       return result
     } finally {
       this.fetching = false
+    }
+  }
+
+  // ---------------- 后台补数据 ----------------
+
+  /**
+   * 后台自动补数据。
+   *
+   * 为什么要有它：队列里躺着一千篇的时候，「跑完队列」一次只推 25 分钟，
+   * 用户要守着点八次，还得每次都回到这个页面。这件事机器自己能干，不该让人干。
+   *
+   * 节奏刻意放慢（每篇隔 9–17 秒，比手动那一档慢一倍）：
+   * 后台跑的时候用户还在用别的模块，不能把带宽吃满，也不能把微信的阈值踩死。
+   * 按这个节奏一小时一百多篇，一千篇挂一晚上就差不多了。
+   *
+   * 关掉窗口就停（定时器 unref + 主进程退出），下次打开接着采——
+   * 队列的进度在库里，不需要「上次采到哪儿」这种额外状态。
+   */
+  startHarvest(delayMs = 90_000): void {
+    this.harvestStopped = false
+    if (this.harvestActive) return
+    this.scheduleHarvest(delayMs)
+  }
+
+  stopHarvest(): void {
+    this.harvestStopped = true
+    if (this.harvestTimer) {
+      clearTimeout(this.harvestTimer)
+      this.harvestTimer = null
+    }
+  }
+
+  harvestStatus(): BenchHarvestStatus {
+    return {
+      running: !this.harvestStopped && (this.harvestTimer !== null || this.harvestActive),
+      fetched: this.harvestFetched,
+      note: this.harvestNote,
+      cooldownUntil: this.harvestCooldownUntil
+    }
+  }
+
+  private scheduleHarvest(delayMs: number): void {
+    if (this.harvestStopped) return
+    if (this.harvestTimer) clearTimeout(this.harvestTimer)
+    const timer = setTimeout(() => {
+      this.harvestTimer = null
+      void this.harvestTick()
+    }, Math.max(delayMs, 1000))
+    // 定时器不该拖住进程退出。关窗口就该停，这是承诺给用户的行为
+    if (typeof timer.unref === 'function') timer.unref()
+    this.harvestTimer = timer
+  }
+
+  /** 后台握着锁时，前台等它放手。等不到就照常往下走，让 fetchBatch 自己抛 */
+  private async waitHarvestIdle(timeoutMs = 40_000): Promise<void> {
+    const started = Date.now()
+    while (this.harvestActive && Date.now() - started < timeoutMs) await sleep(400)
+  }
+
+  private async harvestTick(): Promise<void> {
+    if (this.harvestStopped) return
+    try {
+      const settings = await this.settings.get()
+      if (!settings.benchAutoHarvest) {
+        this.harvestNote = '后台补数据已关闭'
+        this.scheduleHarvest(5 * 60_000)
+        return
+      }
+      // 用户手动在采 / 在抽，让路。硬挤进去只会两边都报「正在运行」
+      if (this.fetching || this.extracting) {
+        this.scheduleHarvest(20_000)
+        return
+      }
+      const now = Date.now()
+      if (now < this.harvestCooldownUntil) {
+        this.scheduleHarvest(this.harvestCooldownUntil - now)
+        return
+      }
+
+      const stats = dao.stats(this.db)
+      if (stats.pending <= 0 && stats.unreachable <= 0) {
+        this.harvestNote = '队列已清空'
+        this.scheduleHarvest(10 * 60_000)
+        return
+      }
+
+      this.harvestActive = true
+      let blocked = false
+      try {
+        const r = await this.fetchBatch(1, undefined, 1)
+        this.harvestFetched += r.fetched
+        blocked = r.blocked
+        this.harvestNote = blocked
+          ? '撞上微信验证，先歇一会儿'
+          : r.enqueued
+            ? `顺手又补了 ${r.enqueued} 篇待采`
+            : `已采 ${this.harvestFetched} 篇`
+      } finally {
+        this.harvestActive = false
+      }
+
+      if (blocked) {
+        // 后台撞验证的代价比手动大：没人看着，会一直撞下去。歇够 20 分钟再试
+        this.harvestCooldownUntil = Date.now() + 20 * 60_000
+        this.scheduleHarvest(20 * 60_000)
+        return
+      }
+      this.scheduleHarvest(9_000 + Math.random() * 8_000)
+    } catch (error) {
+      this.harvestNote = (error instanceof Error ? error.message : String(error)).slice(0, 60)
+      this.scheduleHarvest(60_000)
     }
   }
 
