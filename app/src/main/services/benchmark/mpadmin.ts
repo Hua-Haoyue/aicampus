@@ -143,8 +143,8 @@ export class MpAdmin {
     if (this.logged) return { ok: true, message: '已登录' }
 
     const win = new BrowserWindow({
-      width: 500,
-      height: 760,
+      width: 780,
+      height: 900,
       parent: parent ?? undefined,
       modal: false,
       title: '扫码登录公众号（只需一次，用于批量导出文章列表）',
@@ -154,18 +154,44 @@ export class MpAdmin {
         // 登录页要能正常跑脚本；但不需要给它任何 Node 能力
         nodeIntegration: false,
         contextIsolation: true,
-        sandbox: true,
-        // 扫码页上的二维码是图片，这里必须允许加载
-        images: true
+        sandbox: true
       }
     })
     win.webContents.setUserAgent(UA)
+    /** 登录成功后要还原缩放，靠它区分「还在扫码页」和「已经进后台」 */
+    let loggedIn = false
+    /*
+     * 登录页是按 1000px 宽排的固定版式，塞进 660 的窗口就会出现横向滚动条，
+     * 二维码被挤到右边、还得拖着看。缩放到 0.66 正好把整页装进去，
+     * 二维码还有 300px 上下，扫得动。
+     *
+     * 每次加载完成都设一遍：页面自己会改 zoom，只在创建时设一次会被冲掉。
+     */
+    const applyZoom = (): void => {
+      if (loggedIn || win.isDestroyed()) return
+      try {
+        win.webContents.setZoomFactor(0.66)
+      } catch {
+        /* 页面正在导航时设 zoom 可能失败，下一次 did-finish-load 会补上 */
+      }
+    }
+    applyZoom()
+    win.webContents.on('did-finish-load', applyZoom)
+    /*
+     * 登录页的右侧大图是 1279px 宽的死版式，缩到 0.66 之后还会多出一点横向溢出，
+     * 底下就挂一条横向滚动条，看着像没装好。内容本来都看得见，把溢出裁掉即可。
+     */
+    win.webContents.on('did-finish-load', () => {
+      void win.webContents
+        .insertCSS('html,body{overflow-x:hidden !important}')
+        .catch(() => undefined)
+    })
     this.win = win
     win.on('closed', () => {
       if (this.win === win) this.win = null
     })
 
-    await win.loadURL('https://mp.weixin.qq.com/').catch(() => undefined)
+    await this.loadLoginPage(win)
     this.injectHint(win)
 
     const deadline = Date.now() + 5 * 60_000
@@ -175,25 +201,124 @@ export class MpAdmin {
       const hit = /[?&]token=(\d{4,})/.exec(url)
       if (hit) {
         this.token = hit[1]
+        loggedIn = true
         onProgress?.({ stage: 'login', current: 1, total: 1, account: '', note: '登录成功' })
-        // 登录成功后把窗口缩到一边，别挡着用户看进度
+        /*
+         * 登录成功后进来的是后台首页：左边一列导航、右边是内容，和登录页
+         * 完全不是一种版式。这时要还原缩放、把窗口放宽，否则导航被挤成一条，
+         * 用户想核对「导的是不是我这个号」都看不全。
+         */
         try {
-          win.setSize(420, 560)
+          win.webContents.setZoomFactor(1)
+          win.setSize(1000, 760)
+          win.center()
         } catch {
           /* 窗口已经没了就算了 */
         }
         return { ok: true, message: '登录成功' }
       }
       await sleep(1000)
-      // 页面可能被用户点到了别的地址，回首页继续等 token
+      // 页面可能被用户点到了别的地址，回登录页继续等 token
       if (!win.webContents.getURL().includes('mp.weixin.qq.com')) {
-        await win.loadURL('https://mp.weixin.qq.com/').catch(() => undefined)
+        await win.loadURL(MpAdmin.LOGIN_URL).catch(() => undefined)
       }
     }
     return { ok: false, message: '等了 5 分钟没扫上，重新点一次即可' }
   }
 
-  /** 页面加载后在顶部贴一条说明，否则用户不知道该干什么 */
+  /**
+   * 打开扫码页。
+   *
+   * 直接进 loginpage，而不是首页：首页只有一个「登录」按钮，二维码在点击之后
+   * 才渲染，而且那一下点击发生在页面自己的事件回调里，程序化点很容易点空。
+   *
+   * 加载失败必须画出来。早先这里是 `.catch(() => undefined)`——失败就等于
+   * 一个纯白的窗口，用户看着一片白，既不知道坏了什么，也不知道能做什么。
+   */
+  private static readonly LOGIN_URL =
+    'https://mp.weixin.qq.com/cgi-bin/loginpage?t=wxm2-login&lang=zh_CN'
+
+  private async loadLoginPage(win: BrowserWindow): Promise<void> {
+    // 试两次。第一次失败常常是代理还没完成握手、或者 DNS 刚起来，
+    // 隔一秒再试往往就过了；直接甩一张报错页，用户会以为软件坏了。
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await Promise.race([
+          win.loadURL(MpAdmin.LOGIN_URL),
+          new Promise<void>((_, reject) =>
+            setTimeout(() => reject(new Error('加载超时（20 秒没回应）')), 20_000)
+          )
+        ])
+        /*
+         * 「加载完成」不等于「画出来了」。
+         *
+         * 代理或网关返回一个空的 200 时，loadURL 一样 resolve，窗口却是纯白的——
+         * 这正是最难查的一类：什么错误都没有，用户只知道点不开。所以这里再问一句
+         * 页面上到底有没有字，没有就按失败处理。
+         */
+        const textLen = await win.webContents
+          .executeJavaScript('document.body ? document.body.innerText.trim().length : 0')
+          .catch(() => 0)
+        if (Number(textLen) < 10) {
+          if (attempt === 1) this.showLoadError(win, -1, '页面打开了，但没有任何内容')
+          else await sleep(1500)
+          continue
+        }
+        return
+      } catch (error) {
+        const e = error as { code?: number; description?: string; message?: string }
+        const code = Number(e.code ?? -1)
+        // -3 是被后续导航主动取消的加载，不是故障
+        if (code === -3) return
+        if (attempt === 1) {
+          this.showLoadError(win, code, String(e.description ?? e.message ?? '未知错误'))
+          return
+        }
+        await sleep(1500)
+      }
+    }
+  }
+
+  /**
+   * 把网络错误画在窗口里。
+   *
+   * 白屏是最没用的错误提示：用户只知道「点不开」，我们这边什么线索都没有。
+   * 这个页面把错误码摆出来，并给一个能自己点的重试——顺带一句「浏览器能开、
+   * 程序开不了」是代理的典型症状，比让他去问人快。
+   */
+  private showLoadError(win: BrowserWindow, code: number, desc: string): void {
+    if (win.isDestroyed()) return
+    const esc = (s: string): string =>
+      s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string)
+    const html = `<!doctype html><meta charset="utf-8">
+<body style="margin:0;font:14px/1.75 system-ui,'Microsoft YaHei',sans-serif;color:#222;background:#fff">
+<div style="padding:26px 20px">
+  <div style="font-size:16px;font-weight:600;margin-bottom:8px">登录页没打开</div>
+  <div style="color:#666">错误码 <b>${code}</b> · ${esc(desc)}</div>
+  <p style="color:#444;margin:14px 0 6px">这不是号的问题，是这台机器到微信公众平台的路没走通。常见两种：</p>
+  <ul style="color:#444;padding-left:18px;margin:0 0 16px">
+    <li>公司网络或代理要认证——浏览器能开，程序开不了</li>
+    <li>杀毒软件拦了这个程序联网</li>
+  </ul>
+  <a href="${esc(MpAdmin.LOGIN_URL)}"
+     style="display:inline-block;padding:9px 20px;background:#1f6feb;color:#fff;
+            border-radius:6px;text-decoration:none">重试</a>
+  <p style="color:#999;margin-top:18px;font-size:12px">
+    如果一直打不开，可以先把这段错误码发给开发者。
+  </p>
+</div></body>`
+    void win
+      .loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+      .catch(() => undefined)
+  }
+
+  /**
+   * 页面加载后贴一条说明，并自动切到「扫码登录」。
+   *
+   * 登录页默认停在「使用账号登录」那一栏，二维码是 display:none。不切过去，
+   * 用户看到的是一个要账号密码的表单——而他手里只有微信。切这一下用页面自己的
+   * <a>，和用鼠标点没有区别，也不碰任何登录态。
+   */
   private injectHint(win: BrowserWindow): void {
     const script = `(() => {
       if (document.getElementById('zhishu-hint')) return
@@ -203,9 +328,40 @@ export class MpAdmin {
       bar.style.cssText = 'position:fixed;left:0;top:0;right:0;z-index:99999;padding:9px 12px;' +
         'background:#1f6feb;color:#fff;font:13px/1.5 system-ui,sans-serif;text-align:center'
       document.body && document.body.appendChild(bar)
+      // 切到扫码：找到那个写着「扫码登录」的链接点一下
+      const switchToScan = () => {
+        const link = Array.from(document.querySelectorAll('a'))
+          .find((a) => (a.textContent || '').trim() === '扫码登录')
+        if (link) link.click()
+      }
+      if (!switchToScan()) setTimeout(switchToScan, 800)
+
+      /*
+       * 二维码图片自己会加载失败，页面只摆一行「二维码加载失败 · 点击刷新」。
+       * 那是 scanloginqrcode 这个接口偶发抽风，重试几次就好——不替用户点这一下，
+       * 他看到的是一片空白加一行小字，会以为软件坏了。
+       */
+      let tries = 0
+      const ensureQr = () => {
+        const ok = Array.from(document.images).some(
+          (i) => /scanloginqrcode/.test(i.src) && i.naturalWidth > 0
+        )
+        const failed = /二维码加载失败/.test(document.body ? document.body.innerText : '')
+        if (ok && !failed) return
+        if (tries >= 4) return
+        tries += 1
+        const refresh = Array.from(document.querySelectorAll('a,div,span,button'))
+          .find((e) => /点击刷新|刷新/.test(e.textContent || '') && (e.textContent || '').length < 12)
+        if (refresh) refresh.click()
+        else switchToScan()
+        setTimeout(ensureQr, 2200)
+      }
+      setTimeout(ensureQr, 2500)
     })()`
     const apply = (): void => {
       if (win.isDestroyed()) return
+      // 错误页是 data: URL，别再往上贴扫码提示
+      if (win.webContents.getURL().startsWith('data:')) return
       void win.webContents.executeJavaScript(script, true).catch(() => undefined)
     }
     win.webContents.on('did-finish-load', apply)

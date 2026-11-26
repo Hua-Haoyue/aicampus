@@ -30,7 +30,7 @@ export interface BenchFilePicker {
    */
   mp?: {
     isLogged: () => boolean
-    login: (parent: unknown) => Promise<{ ok: boolean; message: string }>
+    login: () => Promise<{ ok: boolean; message: string }>
     exportOne: (
       school: string,
       name: string,
@@ -305,7 +305,7 @@ export function registerBenchIpc(
     if (!deps.mp) return { ok: false, message: '这个环境打不开登录窗口' }
     const send = progressTo(event, '公众号登录')
     send({ current: 1, total: 1, account: '', note: '等待扫码' })
-    const result = await deps.mp.login(event)
+    const result = await deps.mp.login()
     send({ current: 1, total: 1, account: '', note: result.message })
     return result
   })

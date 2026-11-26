@@ -140,7 +140,15 @@ export function registerIpc(
      */
     mp: {
       isLogged: () => mpAdmin.logged,
-      login: (parent) => mpAdmin.openLogin((parent as BrowserWindow | null) ?? null),
+      /*
+       * 父窗口在这里自己找，不从外面传。
+       *
+       * IPC 那头手里只有 IpcMainInvokeEvent（一个带 sender 的普通对象），
+       * 不是 BrowserWindow；早先把它强转成 parent 传进 new BrowserWindow，
+       * TypeScript 认了，运行时不报错，窗口也能出来——但父子关系是坏的。
+       * 与其在两层之间传一个类型对不上的东西，不如在这里问一句谁在前台。
+       */
+      login: () => mpAdmin.openLogin(BrowserWindow.getFocusedWindow()),
       exportOne: (school, name, onProgress) => mpAdmin.exportAccount(school, name, onProgress)
     }
   })
