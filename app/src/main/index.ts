@@ -12,7 +12,6 @@ import { createTray } from './tray'
 import { createConfirmedExternalOpener } from './services/externalLinkSafety'
 import { registerExternalOpener } from './services/externalOpen'
 import { disposeFetcher } from './services/benchmark/fetcher'
-import { ZHIHU_PARTITION } from '../shared/zhihu'
 import { APP_ID, APP_NAME, prepareUserData } from './brand'
 import type { Tray } from 'electron'
 
@@ -282,8 +281,25 @@ if (!gotLock) {
     // 生产环境收紧 CSP；开发环境放行 dev-server（HMR 需要 ws）
     if (!isDev) {
       app.on('web-contents-created', (_event, contents) => {
-        // 知乎登录/抓取窗口是独立分区，需要加载知乎自己的脚本与接口；不能套知枢的 CSP。
-        if (contents.session === session.fromPartition(ZHIHU_PARTITION)) return
+        /*
+         * 只给「我们自己那个窗口」套 CSP。
+         *
+         * 这段 CSP 的用途是防注入，前提是被保护的页面是我们自己的 file:// 界面，
+         * 它只加载本地资源。而 webRequest.onHeadersReceived 是**挂在 session 上**的，
+         * 一个 session 只能挂一个监听：一旦某个外部站点分了 session 却漏掉排除，
+         * 那套 `default-src 'self'; script-src 'self'` 就会把对方页面的每一个
+         * <script src="https://res.wx.qq.com/..."> 全部拦掉——页面渲染成一整片白，
+         * 而 HTML 里一个字的错误都不会有。
+         *
+         * 微信公众平台登录页就是这么白的：它登录时要跳到
+         * open.weixin.qq.com/cgi-bin/mpqrconnect，直接被 CSP 判成 ERR_BLOCKED_BY_CSP，
+         * 窗口里半点内容都不剩。当初只排除了知乎的分区，扫码导出那条路因此从来没有
+         * 真正打开过。
+         *
+         * 所以判断反过来写：只有默认分区（主窗口自己）才套，任何独立 partition 都不套。
+         * 以后再加外部站点窗口，不会再踩同一个坑。
+         */
+        if (contents.session !== session.defaultSession) return
         contents.session.webRequest.onHeadersReceived((details, callback) => {
           callback({
             responseHeaders: {

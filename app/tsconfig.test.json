@@ -64,6 +64,7 @@
     "src/renderer/src/modules/keywordCloudLayout.ts",
     "src/main/services/benchmark/album.ts",
     "src/main/services/benchmark/fetcher.ts",
+    "src/main/services/benchmark/mpadmin.ts",
     "src/main/services/benchmark/service.ts"
   ]
 }

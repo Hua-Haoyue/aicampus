@@ -169,6 +169,8 @@ export class MpAdmin {
      */
     const applyZoom = (): void => {
       if (loggedIn || win.isDestroyed()) return
+      // 本地占位页不需要缩，缩了反而像字号错了
+      if (win.webContents.getURL().startsWith('data:')) return
       try {
         win.webContents.setZoomFactor(0.66)
       } catch {
@@ -191,6 +193,7 @@ export class MpAdmin {
       if (this.win === win) this.win = null
     })
 
+    await this.showOpening(win)
     await this.loadLoginPage(win)
     this.injectHint(win)
 
@@ -238,6 +241,30 @@ export class MpAdmin {
   private static readonly LOGIN_URL =
     'https://mp.weixin.qq.com/cgi-bin/loginpage?t=wxm2-login&lang=zh_CN'
 
+  /**
+   * 先把窗口填上字，再去连网。
+   *
+   * 白窗口是这件事上最坏的一种表现：用户分不清是慢、是坏了、还是自己点错了。
+   * 从点下按钮到登录页真正画出来，中间有 DNS、TLS、代理、微信服务端好几步，
+   * 任何一步卡住都会让窗口空上十几秒。先摆一页本地写的说明，至少他知道
+   * 「正在连」，也知道连不上时会自己说原因。
+   */
+  private async showOpening(win: BrowserWindow): Promise<void> {
+    if (win.isDestroyed()) return
+    const html = `<!doctype html><meta charset="utf-8">
+<body style="margin:0;background:#fff;font:14px/1.8 system-ui,'Microsoft YaHei',sans-serif;color:#333">
+<div style="padding:40px 28px">
+  <div style="font-size:16px;font-weight:600;margin-bottom:10px">正在打开微信公众平台…</div>
+  <div style="color:#666">马上会显示一个二维码，用微信扫一下即可。登录只在你这台机器上完成。</div>
+  <div style="color:#999;font-size:12px;margin-top:22px">
+    如果超过十几秒还是这个画面，说明这台机器到微信的路没走通，稍后会显示具体原因。
+  </div>
+</div></body>`
+    await win
+      .loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+      .catch(() => undefined)
+  }
+
   private async loadLoginPage(win: BrowserWindow): Promise<void> {
     // 试两次。第一次失败常常是代理还没完成握手、或者 DNS 刚起来，
     // 隔一秒再试往往就过了；直接甩一张报错页，用户会以为软件坏了。
@@ -246,7 +273,7 @@ export class MpAdmin {
         await Promise.race([
           win.loadURL(MpAdmin.LOGIN_URL),
           new Promise<void>((_, reject) =>
-            setTimeout(() => reject(new Error('加载超时（20 秒没回应）')), 20_000)
+            setTimeout(() => reject(new Error('12 秒没有任何回应')), 12_000)
           )
         ])
         /*
