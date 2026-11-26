@@ -62,12 +62,24 @@ export interface UserDataReady {
  * 导出来的才是完整状态。
  */
 export function prepareUserData(): UserDataReady {
+  /*
+   * 调试用：把数据目录指到别处。
+   *
+   * 正式安装的包里不会设这个变量，走下面的正常判断。它的用途只有一个——
+   * 用户桌面正开着一份知枢时（单实例锁被占），要另起一个干净的实例看效果，
+   * 否则开发这边的窗口会被静默挡掉，只会看到「未取得单实例锁」一行日志。
+   */
+  const override = (process.env.ZHISHU_USER_DATA || '').trim()
+  if (override) {
+    mkdirSync(override, { recursive: true })
+    app.setPath('userData', override)
+  }
   // 单文件便携版会把程序解压到临时目录，process.execPath 指不到用户放 exe 的地方；
   // electron-builder 把原目录放进 PORTABLE_EXECUTABLE_DIR。解包版直接用 exe 所在目录。
   const exeDir = process.env.PORTABLE_EXECUTABLE_DIR || dirname(process.execPath)
   const portable = existsSync(join(exeDir, PORTABLE_FLAG))
   const dataRoot = app.getPath('appData')
-  const dir = portable ? join(exeDir, 'data') : join(dataRoot, APP_NAME_EN)
+  const dir = override || (portable ? join(exeDir, 'data') : join(dataRoot, APP_NAME_EN))
   mkdirSync(dir, { recursive: true })
   app.setPath('userData', dir)
 

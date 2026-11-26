@@ -920,3 +920,17 @@
   height: auto;
   font-size: 12.5px;
 }
+
+/* 视角切换：读（灵感库）/ 采（管理台）。
+   放在标题下面一行，不占高度，也不跟步骤条抢视觉重心 */
+.bench-view-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bench-view-hint {
+  font-size: 12px;
+  color: var(--text-3);
+}

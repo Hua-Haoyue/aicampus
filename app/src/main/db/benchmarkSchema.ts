@@ -169,5 +169,43 @@ export const benchmarkMigrations: BenchMigration[] = [
       'CREATE INDEX IF NOT EXISTS idx_bench_album_source ON bench_album(source_id)',
       'ALTER TABLE bench_source ADD COLUMN album_scan_at TEXT'
     ]
+  },
+  {
+    /**
+     * v34：评分与「我的想法」。
+     *
+     * 加这一版的动机很直接：库里有 1700 多篇、450 多场活动，但界面只能按时间平铺，
+     * 读者得自己一篇篇读过去才知道哪场值得学。评分把这件事先做掉，
+     * 每项分数都带依据（score_detail），点开能看到「凭什么」。
+     *
+     * score_total 默认 -1 表示「还没评过」，和「评了 0 分」分开——
+     * 老库升级上来时全是 -1，重算一次才有值，界面据此显示「待评估」而不是「0 分」。
+     *
+     * score_pct 是相对位置（0-100 百分位）。为什么要有它：
+     * 绝对分算出来普遍在 40-60 分之间（库里的稿子大多只发过一篇、没写规模），
+     * 光看绝对分几乎分不出高下。而对标本来就是相对的事——「这场在 450 场里排前 10%」
+     * 比「这场 61 分」有用得多。
+     */
+    version: 34,
+    name: 'benchmark-insights',
+    up: [
+      'ALTER TABLE bench_activity ADD COLUMN score_total INTEGER NOT NULL DEFAULT -1',
+      'ALTER TABLE bench_activity ADD COLUMN score_buzz INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE bench_activity ADD COLUMN score_quality INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE bench_activity ADD COLUMN score_fit INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE bench_activity ADD COLUMN score_pct INTEGER NOT NULL DEFAULT 0',
+      "ALTER TABLE bench_activity ADD COLUMN score_note TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE bench_activity ADD COLUMN score_detail TEXT NOT NULL DEFAULT '[]'",
+      "ALTER TABLE bench_activity ADD COLUMN cluster_id TEXT NOT NULL DEFAULT ''",
+      'ALTER TABLE bench_activity ADD COLUMN cluster_size INTEGER NOT NULL DEFAULT 1',
+      'ALTER TABLE bench_activity ADD COLUMN clustered_at TEXT',
+      'CREATE INDEX IF NOT EXISTS idx_bench_activity_score ON bench_activity(score_total DESC)',
+      // 「我的想法」：用户写下想办什么，点一条就能重新检索。存的是原话，不做加工
+      `CREATE TABLE IF NOT EXISTS bench_idea (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    ]
   }
 ]

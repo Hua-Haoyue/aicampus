@@ -19,8 +19,12 @@ import type {
   BenchExtractResult,
   BenchFetchResult,
   BenchHarvestStatus,
+  BenchIdeaInfo,
   BenchImportResult,
+  BenchInsightFilter,
+  BenchInsightPage,
   BenchProspectInfo,
+  BenchRecalcResult,
   BenchSchoolInfo,
   BenchAuditResult,
   BenchSuspiciousActivity,
@@ -53,6 +57,14 @@ import type { DiscoverProgress } from './discover'
 import { deepCollectSchool } from './discover-sogou'
 import type { DeepProgress } from './discover-sogou'
 import { readSeeds } from './seeds'
+// 别名：本类已有同名的薄封装方法，直接 import 会撞名
+import {
+  listInsights as queryInsights,
+  recalcInsights as recalcAllInsights,
+  saveIdea as insertIdea,
+  listIdeas as queryIdeas,
+  removeIdea as deleteIdea
+} from './insightService'
 import { bizFromUrl, expandPendingAlbums, mineAlbums as mineAlbumsFromArticles } from './album'
 import type { AlbumMineProgress, AlbumMineResult } from './album'
 
@@ -94,6 +106,34 @@ export class BenchmarkService {
 
   sources(): BenchSourceInfo[] {
     return dao.listSources(this.db)
+  }
+
+  // ---------------- 灵感库 ----------------
+
+  /**
+   * 评分列表 / 按想法检索。
+   *
+   * 转调 insightService，不在这里写排序：那边是纯本地计算，
+   * 和抓取、抽取没有关系，混进这个大文件只会让后来的人找不到。
+   */
+  insights(filter: BenchInsightFilter): BenchInsightPage {
+    return queryInsights(this.db, filter)
+  }
+
+  recalcInsights(): BenchRecalcResult {
+    return recalcAllInsights(this.db)
+  }
+
+  saveIdea(text: string): number {
+    return insertIdea(this.db, text)
+  }
+
+  ideas(): BenchIdeaInfo[] {
+    return queryIdeas(this.db)
+  }
+
+  removeIdea(id: number): boolean {
+    return deleteIdea(this.db, id)
   }
 
   addSource(input: { ghId?: string; name: string; school: string; category?: BenchSourceCategory }): number {

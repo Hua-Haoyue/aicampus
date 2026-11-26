@@ -293,6 +293,55 @@ export function registerBenchIpc(
     typeof articleId === 'number' ? service.homeCompare(articleId) : []
   )
 
+  // ---------------- 灵感库 ----------------
+  //
+  // 这一组接口只读库里已有的数据，不联网。筛选/排序/检索全在主进程算完再返回，
+  // 界面拿到就能直接渲染——把人名、分数、依据分几次取会多出好几个 loading 态。
+
+  ipcMain.handle(BENCH_IPC.benchInsights, (_event: unknown, filter: unknown) => {
+    const raw = (filter ?? {}) as Record<string, unknown>
+    const num = (k: string): number | undefined =>
+      typeof raw[k] === 'number' && Number.isFinite(raw[k] as number) ? (raw[k] as number) : undefined
+    const str = (k: string): string | undefined =>
+      typeof raw[k] === 'string' && (raw[k] as string).trim() ? (raw[k] as string).trim() : undefined
+    const scope = raw.scope === 'home' || raw.scope === 'other' ? raw.scope : 'all'
+    const sort = raw.sort === 'time' || raw.sort === 'buzz' ? raw.sort : 'score'
+    const query = {
+      days: num('days'),
+      school: str('school'),
+      kind: str('kind'),
+      scope,
+      sort,
+      query: str('query'),
+      limit: num('limit'),
+      offset: num('offset')
+    } as const
+    const page = service.insights(query)
+    /*
+     * 有待评分的就当场算一遍再查。
+     *
+     * 「待评」只会在两种时候出现：库刚从老版本升级上来（全库 -1），
+     * 或者刚抽完一批新文章。这两种情况下按分数排序是没有意义的——
+     * 全是 -1，排出来的顺序取决于插入顺序。与其让用户看到一列乱序，
+     * 不如这里多花一秒算准。算完 pending 归零，下次就不会再触发。
+     */
+    if (page.pending > 0) {
+      service.recalcInsights()
+      return service.insights(query)
+    }
+    return page
+  })
+
+  ipcMain.handle(BENCH_IPC.benchRecalcInsights, () => service.recalcInsights())
+
+  ipcMain.handle(BENCH_IPC.benchIdeaSave, (_event: unknown, text: unknown) =>
+    service.saveIdea(String(text ?? ''))
+  )
+  ipcMain.handle(BENCH_IPC.benchIdeaList, () => service.ideas())
+  ipcMain.handle(BENCH_IPC.benchIdeaRemove, (_event: unknown, id: unknown) =>
+    service.removeIdea(Number(id))
+  )
+
   // ---------------- 公众号后台全量导出 ----------------
   //
   // 这条链路存在的理由：免登录能列文章的路已经全断（profile_ext 回 no session、

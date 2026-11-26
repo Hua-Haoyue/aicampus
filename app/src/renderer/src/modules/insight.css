@@ -1,0 +1,483 @@
+/**
+ * 灵感库样式。
+ *
+ * 和 benchmark.css 用同一套语义变量（--surface / --text / --line / --accent），
+ * 不写死颜色——深色模式下写死的白底会把文字吃掉。
+ */
+
+.insp {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+/* ---------- 想法输入 ---------- */
+
+.insp-hero {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.insp-hero-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.insp-hero-sub {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-3);
+}
+
+.insp-input .ant-input {
+  font-size: 15px;
+}
+
+.insp-input-icon {
+  color: var(--text-3);
+}
+
+.insp-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.insp-chips-label {
+  color: var(--text-3);
+  margin-right: 2px;
+}
+
+.insp-chip {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text-2);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.insp-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.insp-chip-save {
+  border-style: dashed;
+  color: var(--accent);
+}
+
+.insp-idea {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-3);
+  border-radius: 999px;
+  padding: 2px 4px 2px 10px;
+}
+
+.insp-idea-text {
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insp-idea-text:hover {
+  color: var(--accent);
+}
+
+.insp-idea-del {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 10px;
+  cursor: pointer;
+  padding: 2px 4px;
+  line-height: 1;
+}
+
+.insp-idea-del:hover {
+  color: var(--accent-2);
+}
+
+/* ---------- 筛选条 ---------- */
+
+.insp-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.insp-count {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-left: 4px;
+}
+
+.insp-fallback {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-2);
+  background: var(--surface-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+
+/* ---------- 卡片 ---------- */
+
+.insp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.insp-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.insp-card:hover {
+  border-color: var(--line-strong);
+  box-shadow: 0 2px 10px rgb(109 74 255 / 6%);
+}
+
+.insp-card.is-open {
+  border-color: var(--accent);
+}
+
+.insp-card-head {
+  display: flex;
+  gap: 14px;
+  padding: 14px 16px;
+  cursor: pointer;
+  align-items: flex-start;
+}
+
+/* 分数徽章 */
+
+.insp-score {
+  flex: 0 0 58px;
+  text-align: center;
+  border-radius: 10px;
+  padding: 7px 4px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.insp-score-num {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.insp-score-sub {
+  font-size: 10px;
+  color: var(--text-3);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+.insp-score.tone-high {
+  border-color: rgb(40 201 154 / 45%);
+  background: rgb(40 201 154 / 8%);
+}
+
+.insp-score.tone-high .insp-score-num {
+  color: #17a97d;
+}
+
+.insp-score.tone-mid {
+  border-color: rgb(109 74 255 / 30%);
+  background: rgb(109 74 255 / 6%);
+}
+
+.insp-score.tone-mid .insp-score-num {
+  color: var(--accent);
+}
+
+.insp-score.tone-none .insp-score-num {
+  color: var(--text-3);
+}
+
+/* 卡片主体 */
+
+.insp-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.insp-title {
+  margin: 0 0 4px;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.insp-tag-home,
+.insp-tag-cluster,
+.insp-tag-match {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  vertical-align: middle;
+}
+
+.insp-tag-home {
+  color: var(--accent-2);
+  border-color: rgb(255 92 138 / 40%);
+  background: rgb(255 92 138 / 8%);
+}
+
+.insp-tag-cluster {
+  color: var(--text-3);
+}
+
+.insp-tag-match {
+  color: var(--accent);
+  border-color: rgb(109 74 255 / 35%);
+  background: rgb(109 74 255 / 7%);
+}
+
+.insp-meta {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.insp-school {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.insp-ellipsis {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insp-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-2);
+}
+
+.insp-note-dim {
+  color: var(--text-3);
+}
+
+/* 三个小分条 */
+
+.insp-bars {
+  display: flex;
+  gap: 14px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.insp-bar-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.insp-bar-label {
+  white-space: nowrap;
+}
+
+.insp-bar-track {
+  width: 54px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line-soft);
+  overflow: hidden;
+}
+
+.insp-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--text-3);
+}
+
+.insp-bar-fill.key-buzz {
+  background: #ff8f5c;
+}
+
+.insp-bar-fill.key-quality {
+  background: var(--accent);
+}
+
+.insp-bar-fill.key-fit {
+  background: #28c99a;
+}
+
+.insp-bar-num {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.insp-arrow {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-size: 11px;
+  margin-top: 6px;
+}
+
+/* ---------- 展开区 ---------- */
+
+.insp-card-body {
+  border-top: 1px dashed var(--line);
+  padding: 12px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--surface-2);
+}
+
+.insp-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.insp-block-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  margin-bottom: 1px;
+}
+
+.insp-why {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.insp-why b {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.insp-why-note {
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.7;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+}
+
+.insp-sib {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.insp-sib-date {
+  flex: 0 0 76px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.insp-sib-title {
+  min-width: 0;
+}
+
+.insp-highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.insp-highlight {
+  font-size: 11.5px;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 7px;
+  line-height: 1.6;
+}
+
+.insp-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.insp-scale {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.insp-empty {
+  margin: 40px 0;
+}
+
+/* 窄窗口：把分条竖过来，标题不挤 */
+
+@media (max-width: 860px) {
+  .insp-card-head {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .insp-score {
+    flex-basis: 50px;
+  }
+
+  .insp-bars {
+    gap: 8px;
+  }
+
+  .insp-ellipsis {
+    max-width: 120px;
+  }
+}
+
+.insp-more {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 4px;
+}

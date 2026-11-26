@@ -71,7 +71,13 @@ export const BENCH_IPC = {
   /** 用登录态把一批号的完整文章列表导出来并入队 */
   benchMpExport: 'bench:mp-export',
   /** 只查登录状态，不弹窗——用来决定按钮是「登录」还是「导出」 */
-  benchMpStatus: 'bench:mp-status'
+  benchMpStatus: 'bench:mp-status',
+  // ---- 灵感库（评分 / 排序 / 按想法检索） ----
+  benchInsights: 'bench:insights',
+  benchRecalcInsights: 'bench:recalc-insights',
+  benchIdeaSave: 'bench:idea-save',
+  benchIdeaList: 'bench:idea-list',
+  benchIdeaRemove: 'bench:idea-remove'
 } as const
 
 /**
@@ -681,6 +687,106 @@ export interface BenchCompare {
 // ---------- 渲染层可见的 API ----------
 
 /** 方法名与 BENCH_IPC 的键一一对应，preload 按表生成，避免手写漏项 */
+// ---------- 灵感库（评分与检索） ----------
+
+/** 一项分数的依据。界面要能逐条展开，所以必须有 label 和 why */
+export interface BenchScorePart {
+  key: 'buzz' | 'quality' | 'fit'
+  label: string
+  score: number
+  max: number
+  why: string
+}
+
+export interface BenchSiblingRef {
+  id: number
+  title: string
+  publishedAt: string | null
+}
+
+export interface BenchInsightItem {
+  articleId: number
+  title: string
+  url: string
+  school: string
+  sourceName: string
+  publishedAt: string | null
+  isHome: boolean
+  kind: string
+  startAt: string | null
+  location: string
+  scale: string
+  highlights: string[]
+  /** 综合分（绝对 0-100）。-1 = 还没评 */
+  total: number
+  buzz: number
+  quality: number
+  fit: number
+  /** 同批活动的相对位置 0-100，越大越靠前。绝对分挤在一起时靠它区分 */
+  pct: number
+  /** 全库名次（1 开始）。0 = 未评分。并列同分按反响分再排，保证名次不重复 */
+  rank: number
+  /** 参与排名的活动总数，用来显示「第 12 名 / 共 454 场」 */
+  rankTotal: number
+  note: string
+  parts: BenchScorePart[]
+  clusterId: string
+  clusterSize: number
+  /** 同一场活动的其它推文（预告、招募、回顾…），点开能看到具体是哪几篇 */
+  siblings: BenchSiblingRef[]
+  /** 「我想办…」检索时的相关度与命中词；不检索时不返回 */
+  match?: { score: number; hits: string[] }
+}
+
+export interface BenchInsightFilter {
+  /**
+   * 时间窗：最近多少天。0 或未填 = 不限。
+   *
+   * 用「天数」而不是「from/to」：用户点的是「近一个月」「近半年」这种相对说法，
+   * 由主进程按当前时间换算，界面就不用关心今天是几号。
+   */
+  days?: number
+  school?: string
+  kind?: string
+  /** all = 不限；other = 只看外校（对标要看的正是外校） */
+  scope?: 'all' | 'home' | 'other'
+  sort?: 'score' | 'time' | 'buzz'
+  /** 已废弃：想法检索走 query */
+  keyword?: string
+  /** 「我想办…」原话 */
+  query?: string
+  limit?: number
+  offset?: number
+}
+
+export interface BenchInsightPage {
+  items: BenchInsightItem[]
+  /** 符合条件的总条数（不受 limit 影响） */
+  total: number
+  /** 全库已评分的活动数 / 还没评的 */
+  scored: number
+  pending: number
+  /**
+   * 检索没命中时的一句话。
+   *
+   * 直接回一张空列表等于告诉用户「库里没有」，但他真正想知道的是
+   * 「那我该看什么」。所以没命中时退回同类目里反响最好的几场，并把话说清楚。
+   */
+  fallbackNote?: string
+}
+
+export interface BenchRecalcResult {
+  scored: number
+  ms: number
+  message: string
+}
+
+export interface BenchIdeaInfo {
+  id: number
+  text: string
+  createdAt: string
+}
+
 export interface BenchApi {
   benchSources(): Promise<BenchSourceInfo[]>
   benchSourceAdd(input: {
@@ -808,6 +914,22 @@ export interface BenchApi {
    * 那样反而把搜索配额烧得更快。
    */
   benchOnProgress(cb: (e: BenchProgressEvent) => void): () => void
+
+  // ---- 灵感库（v1.1）：评分、排序、按想法检索 ----
+
+  /** 评分后的活动列表。带时间窗、排序、按想法检索 */
+  benchInsights(filter: BenchInsightFilter): Promise<BenchInsightPage>
+  /**
+   * 重算全部评分。
+   *
+   * 纯本地计算，不联网。采集或重抽之后分数会过时，界面要给一个「重算」入口，
+   * 也在应用启动时自动跑一次（450 条大约一秒）。
+   */
+  benchRecalcInsights(): Promise<BenchRecalcResult>
+  /** 记下一条「我想办…」，之后点一下就能重新检索 */
+  benchIdeaSave(text: string): Promise<number>
+  benchIdeaList(): Promise<BenchIdeaInfo[]>
+  benchIdeaRemove(id: number): Promise<boolean>
 }
 
 // ---------- 工具 ----------

@@ -10,6 +10,7 @@ import {
   Modal,
   Progress,
   Radio,
+  Segmented,
   Select,
   Space,
   Switch,
@@ -55,6 +56,7 @@ import type {
   BenchStats
 } from '../../../shared/benchmark'
 import './benchmark.css'
+import { InsightPanel } from './insight'
 import { enterAction } from '../enter'
 import { errText } from '../errText'
 
@@ -104,6 +106,15 @@ function daysAgo(days: number): string {
 
 function BenchmarkPage(): JSX.Element {
   const { message, modal } = AntApp.useApp()
+
+  /**
+   * 两个视角：灵感库（读）和管理台（采）。
+   *
+   * 默认进灵感库，因为绝大多数时候用户是来看的、来找参考的；
+   * 采集是少数时候才做的事，而且一次做完能用很久。
+   * 早先进来就是三排学校卡片和一堆按钮，客户第一眼以为这是个数据录入工具。
+   */
+  const [view, setView] = useState<'insight' | 'manage'>('insight')
 
   const [stats, setStats] = useState<BenchStats | null>(null)
   /** 后台补数据的运行状态。它自己在主进程里跑，这里只是每隔几秒问一句 */
@@ -1190,6 +1201,27 @@ function BenchmarkPage(): JSX.Element {
         />
       ) : null}
 
+      {/* 视角切换：看 / 采。默认「看」，采集是少数时候才做的事 */}
+      <div className="bench-view-switch">
+        <Segmented
+          value={view}
+          options={[
+            { label: '灵感库', value: 'insight' },
+            { label: '采集与管理', value: 'manage' }
+          ]}
+          onChange={(v) => setView(v as 'insight' | 'manage')}
+        />
+        {view === 'manage' ? (
+          <span className="bench-view-hint">
+            采集、体检、导出都在这里。只看不采，切回「灵感库」。
+          </span>
+        ) : null}
+      </div>
+
+      {view === 'insight' ? (
+        <InsightPanel />
+      ) : (
+        <>
       {/* ---------- 第一步：选学校 ---------- */}
       <section className="bench-step" id="bench-step-1">
         <div className="bench-step-head">
@@ -1516,6 +1548,8 @@ function BenchmarkPage(): JSX.Element {
           />
         )}
       </section>
+        </>
+      )}
 
       {/* ---------- 详情 ---------- */}
       <Drawer
