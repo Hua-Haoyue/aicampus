@@ -7,12 +7,21 @@
  * 实测下来只有移动版百度还在正常返回，并且带完整 __biz/mid/idx/chksm。
  *
  * 这套东西的边界必须写在界面上：
- * - 一个出口 IP 大约能连查 4–5 次，之后要凉一会儿；
- * - 搜到的是「这个号被搜索引擎收录过的文章」，不是「它的全部文章」；
+ * - 一个出口 IP 大约能连查七八次，之后百度会 302 到图形验证码
+ *   （wappass.baidu.com/static/captcha/tuxing_v2.html），整站静默返回空结果；
+ * - 搜到的是「这个号被搜索引擎收录过的文章」，不是「它的全部文章」，
+ *   一个号通常只有十条上下，翻页拿不到更多——想要全量只能走后台导出；
  * - 账号名是猜的，猜错就一条也搜不到，这不是故障。
  *
  * 所以这里的策略是：慢、少、可中断。宁可一次只查五六个账号，
  * 也不要为了「一次采完」把配额烧光、最后连一次都查不成。
+ *
+ * 这里踩过一个很贵的坑：百度被拦时不是返回错误码，而是 **302 到验证页**，
+ * 响应仍是 200、正文只有 1.4KB，一条链接也没有。早先只在 HTML 里找
+ * 「请输入验证码」字样，而验证页的标题写的是「百度安全验证」，匹配不上，
+ * 于是整轮搜索被当成「这些号名都搜不到」——用户据此去改号名，
+ * 越改越乱，还白白把配额烧光。判据必须是 **最终 URL 被重定向到 wappass**，
+ * 这比在正文里找字样可靠得多。
  */
 
 import type { DatabaseSync } from 'node:sqlite'
@@ -47,7 +56,19 @@ const GAP_MAX_MS = 6500
 /** 连续撞几次验证码就不再试了。这跟「搜不到」是两回事，必须分开处理 */
 const BLOCK_BREAKER = 2
 
-const BLOCK_MARK = /请输入验证码|wappass\.baidu\.com\/static\/captcha|网络不给力/
+/**
+ * 验证页的三种样子，都要认：
+ * - 被 302 到 wappass（最硬的证据，优先看最终 URL）
+ * - 标题「百度安全验证」
+ * - 老版本页面上那句「请输入验证码」
+ */
+const BLOCK_MARK = /百度安全验证|请输入验证码|wappass\.baidu\.com|tuxing_v2|网络不给力/
+
+/**
+ * 正常结果页有 1.7MB 上下，验证页只有 1.4KB。留个宽松阈值当兜底：
+ * 没有链接、正文又短得离谱，就该怀疑是被拦而不是真的没结果。
+ */
+const SHORT_PAGE_BYTES = 8000
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
@@ -70,7 +91,7 @@ function cleanUrl(raw: string): string {
 
 async function searchAccount(
   account: string
-): Promise<{ links: string[]; blocked: boolean; error: string }> {
+): Promise<{ links: string[]; blocked: boolean; error: string; reason: string }> {
   // 账号名必须加引号做短语匹配。
   // 不加引号时「上海科技大学学生会」会被拆成三个词去配，
   // 返回的全是别校的「学生会」稿子——实测 25 篇里只有 4 篇是上科大的。
@@ -78,6 +99,7 @@ async function searchAccount(
   const word = `site:mp.weixin.qq.com "${account}"`
   const url = `https://m.baidu.com/s?word=${encodeURIComponent(word)}`
   let html = ''
+  let finalUrl = ''
   try {
     const res = await fetch(url, {
       headers: {
@@ -86,20 +108,34 @@ async function searchAccount(
         'Accept-Language': 'zh-CN,zh;q=0.9'
       }
     })
-    if (!res.ok) return { links: [], blocked: false, error: `搜索返回 ${res.status}` }
+    // 被拦截时不会报错，只会把人 302 到验证页。最终 URL 是这里最可信的信号，
+    // 因为结果页自己的脚本里也带着 wappass 的域名，在正文里找不到区分度。
+    finalUrl = res.url || url
+    if (!res.ok) return { links: [], blocked: false, error: `搜索返回 ${res.status}`, reason: '' }
+    if (/wappass\.baidu\.com|\/captcha\/|tuxing/i.test(finalUrl)) {
+      // 把正文读掉再返回，别让连接悬着
+      await res.text().catch(() => '')
+      return { links: [], blocked: true, error: '', reason: '被重定向到百度验证页' }
+    }
     html = await res.text()
   } catch (error) {
-    return { links: [], blocked: false, error: (error as Error).message.slice(0, 80) }
+    return { links: [], blocked: false, error: (error as Error).message.slice(0, 80), reason: '' }
   }
 
   const raw = [...html.matchAll(/https?:\/\/mp\.weixin\.qq\.com\/s\?[^"' <>\\]*/g)].map((m) =>
     cleanUrl(m[0])
   )
   const links = [...new Set(raw)].filter((u) => !!articleUrlKey(u))
-  // 一条链接都没有，且页面上出现验证码特征，才算被拦。
-  // 只看 wappass 会误判：结果页脚本里本来就带着这个域名的字符串。
-  const blocked = links.length === 0 && BLOCK_MARK.test(html)
-  return { links, blocked, error: '' }
+  // 一条链接都没有时的两种可能：真的没收录，或者页面被换成了拦截页。
+  // 正文里有验证码字样、或短得不像结果页，都算后者——宁可误判成被拦
+  // （等一会儿再试），也不要误判成「号名不对」（用户会去改一个本来正确的名字）。
+  if (links.length === 0) {
+    if (BLOCK_MARK.test(html)) return { links, blocked: true, error: '', reason: '页面是验证码' }
+    if (html.length < SHORT_PAGE_BYTES) {
+      return { links, blocked: true, error: '', reason: `返回页只有 ${html.length} 字节` }
+    }
+  }
+  return { links, blocked: false, error: '', reason: '' }
 }
 
 /**
@@ -143,6 +179,7 @@ export async function discoverSchool(
   let duplicated = 0
   let accountsHit = 0
   let blockedStreak = 0
+  let blockedCount = 0
   let blocked = false
 
   for (const [index, account] of accounts.entries()) {
@@ -158,13 +195,25 @@ export async function discoverSchool(
 
     if (result.blocked) {
       blockedStreak += 1
-      markProspect(db, school, account, { status: 'blocked', hitCount: 0, note: '撞上搜索验证码' })
+      blockedCount += 1
+      markProspect(db, school, account, {
+        status: 'blocked',
+        hitCount: 0,
+        note: `撞上百度验证码（${result.reason || '未说明'}）`
+      })
+      input.onProgress?.({
+        current: index + 1,
+        total: accounts.length,
+        account,
+        note: '被百度验证码拦下，不是号名的问题'
+      })
       if (blockedStreak >= BLOCK_BREAKER) {
         blocked = true
         break
       }
-      // 被拦了还接着搜只会把冷却时间拖得更长，先歇一口
-      await sleep(20000 + Math.random() * 10000)
+      // 被拦了还接着搜只会把冷却时间拖得更长，先歇一口。
+      // 已经搜到最后一个号就不必歇了——后面没有请求，等这 20 秒纯是白等。
+      if (index < accounts.length - 1) await sleep(20000 + Math.random() * 10000)
       continue
     }
     blockedStreak = 0
@@ -208,11 +257,26 @@ export async function discoverSchool(
     if (index < accounts.length - 1) await sleep(GAP_MIN_MS + Math.random() * (GAP_MAX_MS - GAP_MIN_MS))
   }
 
+  /*
+   * 一个号都没成、中途又被拦过，这一轮就不算「搜了但没结果」。
+   *
+   * 只查一个号时，blockedStreak 永远到不了 2，早先的写法会让 blocked 停在 false：
+   * 于是批量补采一路往下跑，二十来所学校全被拦，每所都报「没搜到新文章」，
+   * 用户被引去改号名——改的还是本来正确的名字。这里把结论收正：
+   * 零命中且有拦截，就报被拦。
+   */
+  if (!blocked && blockedCount > 0 && accountsHit === 0) blocked = true
+
   const message = blocked
-    ? '搜索接口要求验证码，先停一停。过 20–30 分钟再点一次，不要连着试。'
-    : accountsHit === 0
-      ? '这几个账号名都没搜到文章。可以手动改账号名再试，或者直接粘链接导入。'
-      : `搜了 ${accountsHit} 个账号，新入队 ${accepted} 篇。`
+    ? '百度要求图形验证码，这一轮提前收工——是搜索引擎在拦，不是号名不对。' +
+      '过 20–30 分钟再点一次；要一次拿全，用「扫码全量导出」。'
+    : blockedCount
+      ? `这一轮有 ${blockedCount} 次被百度拦下，结果不完整，过一会儿再补。${
+          accountsHit ? `已入队 ${accepted} 篇。` : ''
+        }`
+      : accountsHit === 0
+        ? '这几个账号名都没搜到文章。可以手动改账号名再试，或者直接粘链接导入。'
+        : `搜了 ${accountsHit} 个账号，新入队 ${accepted} 篇。`
 
   return { requests, accepted, duplicated, accountsHit, blocked, message }
 }

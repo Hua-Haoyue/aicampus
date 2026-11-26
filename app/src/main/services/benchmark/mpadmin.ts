@@ -31,6 +31,22 @@ const UA =
 /** 后台的频率限制码。撞上就得退避，硬顶只会把登录态一起搞废 */
 const RET_FREQ = 200013
 
+/**
+ * 登录失效的返回码。
+ *
+ * 后台 token 是 4 天，但换设备、改密码、被挤下线都会提前作废。失效时接口不报错，
+ * 而是安静地回 -6 / 200003 和一份空列表——不认这个码，界面就会显示「这个号
+ * 一篇文章都没有」，用户会以为号选错了。所以必须当场把它认出来。
+ */
+const AUTH_RET = new Set([-6, 200002, 200003])
+
+export class MpAuthError extends Error {
+  constructor() {
+    super('登录已过期，请重新扫码')
+    this.name = 'MpAuthError'
+  }
+}
+
 export interface MpLoginResult {
   ok: boolean
   message: string
@@ -257,6 +273,7 @@ export class MpAdmin {
     if (!data) return []
     const ret = Number((data.base_resp as { ret?: number } | undefined)?.ret ?? 0)
     if (ret !== 0) {
+      this.throwIfAuth(ret)
       await this.backoff(ret)
       return []
     }
@@ -268,10 +285,23 @@ export class MpAdmin {
     }))
   }
 
-  /** 列某个号的文章。begin 从 0 开始，一页 5 条，拉到空为止 */
-  async listArticles(fakeid: string, begin: number): Promise<MpArticleRow[]> {
+  /** 登录失效就立刻把状态清掉并抛出去，别让它伪装成「没有文章」 */
+  private throwIfAuth(ret: number): void {
+    if (!AUTH_RET.has(ret)) return
+    this.token = ''
+    throw new MpAuthError()
+  }
+
+  /**
+   * 列某个号的文章。begin 从 0 开始，拉到空为止。
+   *
+   * count 默认给 20：后台这个接口一页的上限就是 20，一页多拿四条，
+   * 两百篇的号能少跑三十来次请求——而请求次数正是这条通道最贵的东西。
+   * 万一哪天后台把大页砍了（回空但 begin=0），调用方会退回 5 条慢慢拉。
+   */
+  async listArticles(fakeid: string, begin: number, pageSize = 20): Promise<MpArticleRow[]> {
     const path = this.apiUrl(
-      `/cgi-bin/appmsg?action=list_ex&begin=${begin}&count=5&fakeid=${encodeURIComponent(
+      `/cgi-bin/appmsg?action=list_ex&begin=${begin}&count=${pageSize}&fakeid=${encodeURIComponent(
         fakeid
       )}&type=9&query=`
     )
@@ -279,6 +309,7 @@ export class MpAdmin {
     if (!data) return []
     const ret = Number((data.base_resp as { ret?: number } | undefined)?.ret ?? 0)
     if (ret !== 0) {
+      this.throwIfAuth(ret)
       await this.backoff(ret)
       return []
     }
@@ -304,35 +335,58 @@ export class MpAdmin {
   /**
    * 按「学校 + 号名」把整本历史拉下来。
    *
-   * 每个源拉到 app_msg_list 为空为止。后台一页 5 条，一个号发过几百篇的话
-   * 就是几十次请求——所以每页之间必须留间隔，撞限流还要退避。
+   * 每个源拉到 app_msg_list 为空为止。后台一页 20 条，一个号发过几百篇的话
+   * 就是十几次请求——所以每页之间必须留间隔，撞限流还要退避。
+   *
+   * 选号这一步不再「挑不出就用第一条」。搜「复旦大学学生会」时，后台会把
+   * 复旦附中、复旦学报一起返回来；挑不出就意味着这些都不是我们要的号，
+   * 硬取第一条等于把附中的稿子算进复旦，而且从此每轮都错。宁可报「没找到」，
+   * 把候选名字带回去让人认。
    */
   async exportAccount(
     school: string,
     accountName: string,
     onProgress?: (note: string) => void
   ): Promise<MpArticleRow[]> {
-    if (!this.logged) return []
+    if (!this.logged) throw new MpAuthError()
     const hits = await this.searchBiz(accountName)
-    const target = pickAccount(hits, school) ?? hits[0] ?? null
+    const target = pickAccount(hits, school)
     if (!target) {
-      onProgress?.('搜不到这个号')
+      onProgress?.(
+        hits.length
+          ? `搜到 ${hits.slice(0, 3).map((h) => h.nickname).join('、')}，都不是这个号`
+          : '后台搜不到这个号'
+      )
       return []
     }
+
     const rows: MpArticleRow[] = []
     const seen = new Set<string>()
-    // 一个号最多拉 120 页（600 篇）。校园号通常几十到两百篇，够了；
-    // 设上限是为了账号异常时不至于无限循环
-    for (let page = 0; page < 120; page += 1) {
-      const batch = await this.listArticles(target.fakeid, page * 5)
+    // 页大小先按 20 试。后台把大页关掉的那天，第一页会是空的，
+    // 这时候退回 5 条一页重来——总比整条通道静静地什么都不返回好。
+    let pageSize = 20
+    let first = await this.listArticles(target.fakeid, 0, pageSize)
+    if (!first.length) {
+      pageSize = 5
+      first = await this.listArticles(target.fakeid, 0, pageSize)
+    }
+    if (!first.length) {
+      onProgress?.(`${target.nickname} 没有可读的文章`)
+      return []
+    }
+
+    // 600 篇封顶（按 5 条一页算就是 120 页）。设上限是为了账号异常时不至于死循环
+    const maxPages = 120
+    for (let page = 0; page < maxPages; page += 1) {
+      const batch = page === 0 ? first : await this.listArticles(target.fakeid, page * pageSize, pageSize)
       if (!batch.length) break
       for (const r of batch) {
         if (seen.has(r.urlKey)) continue
         seen.add(r.urlKey)
         rows.push({ ...r, school, account: target.nickname })
       }
-      onProgress?.(`${target.nickname} 已取 ${rows.length} 篇`)
-      if (batch.length < 5) break
+      onProgress?.(`${target.nickname} 已取 ${rows.length} 篇（第 ${page + 1} 页）`)
+      if (batch.length < pageSize) break
       await sleep(1400 + Math.random() * 900)
     }
     return rows

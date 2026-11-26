@@ -345,11 +345,19 @@ export class BenchmarkService {
     return added
   }
 
-  /** 导出目标：库里已登记的全部源，按学校分组传回去 */
+  /**
+   * 导出目标：库里已登记的全部源。
+   *
+   * 按「这个号现在有几篇」从少到多排。导出是几十个号、上千次请求的活，
+   * 中途撞限流或者登录态提前作废都很正常；真断了，先进来的应该是
+   * 一篇都没有的那几个号，而不是复旦那十几个已经采满的。排序在这里做，
+   * 比让界面去排更可靠——界面拿到的是分好组的列表，再排就丢了这层意思。
+   */
   mpExportTargets(): { school: string; name: string }[] {
     return dao
       .listSources(this.db)
       .filter((s) => s.name.trim())
+      .sort((a, b) => a.articleCount - b.articleCount || a.name.localeCompare(b.name))
       .map((s) => ({ school: s.school || '', name: s.name }))
   }
 

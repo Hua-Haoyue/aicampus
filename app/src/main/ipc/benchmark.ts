@@ -333,9 +333,37 @@ export function registerBenchIpc(
     for (const [i, t] of targets.entries()) {
       const label = `${t.school} ${t.name}`.trim()
       send({ current: i + 1, total, account: label, note: '正在搜这个号' })
-      const rows = await deps.mp.exportOne(t.school, t.name, (note) =>
-        send({ current: i + 1, total, account: label, note })
-      )
+      let rows
+      try {
+        rows = await deps.mp.exportOne(t.school, t.name, (note) =>
+          send({ current: i + 1, total, account: label, note })
+        )
+      } catch (error) {
+        /*
+         * 登录失效就整轮停下。
+         *
+         * 剩下几十个号哪怕全跑完也只会每个都回空，白等十几分钟，
+         * 最后还给出一份「这些号都没有文章」的假结论。
+         *
+         * 这里按 name 认而不是 instanceof：mpadmin 引了 electron，
+         * 直接 import 它会把 BrowserWindow 拖进这段本来能脱离 Electron 跑的逻辑里。
+         */
+        const authErr = error instanceof Error && error.name === 'MpAuthError'
+        if (authErr) {
+          return {
+            accounts,
+            missed,
+            articles,
+            added,
+            loggedOut: true,
+            message:
+              `登录已过期，导到第 ${i + 1}/${total} 个号（${label}）就断了。` +
+              `已经入队 ${added} 篇。重新点「登录公众号」扫一次码，会接着往下导。`
+          }
+        }
+        missed += 1
+        continue
+      }
       if (!rows.length) {
         missed += 1
         continue

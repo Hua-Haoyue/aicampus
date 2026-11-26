@@ -62,9 +62,10 @@ export const BENCH_IPC = {
   /**
    * 扫码登录公众号后台（只需一次，登录态存 4 天）。
    *
-   * 为什么要有这一步：免登录能列文章的接口全死了（profile_ext 回 no session、
-   * homepage 参数错误、搜索引擎对公众号收录归零）。后台发文时的
-   * 「超链接 → 选择其他公众号」是官方功能，登录自己的号就能列出任意号的完整历史。
+   * 为什么要有这一步：免登录能列文章的两个入口都要 session（profile_ext 回
+   * no session、homepage 参数错误），搜索引擎只收录每个号的十来篇、且一个 IP
+   * 搜七八次就要验证码。后台发文时的「超链接 → 选择其他公众号」是官方功能，
+   * 登录自己的号就能列出任意号的完整历史——这是唯一能拿到「每一篇」的通道。
    */
   benchMpLogin: 'bench:mp-login',
   /** 用登录态把一批号的完整文章列表导出来并入队 */
@@ -226,6 +227,13 @@ export interface BenchMpExportResult {
   articles: number
   /** 新入队（库里原来没有）的篇数 */
   added: number
+  /**
+   * 登录态中途失效了。
+   *
+   * 后台 token 是 4 天，但换设备、改密码、被挤下线都会提前作废。作废之后接口
+   * 不报错，只安静地回空列表——不单独标出来，用户看到的就是「这些号都没有文章」。
+   */
+  loggedOut?: boolean
   /** 人话版结论 */
   message: string
 }

@@ -1064,13 +1064,26 @@ export function markProspect(
   accountName: string,
   input: { status: BenchProspectStatus; hitCount: number; note?: string }
 ): void {
+  /*
+   * 被验证码拦下，不是这个号的结果。
+   *
+   * 一个号上一轮找到过 11 条链接，这一轮恰好撞上拦截，如果照写 status='blocked'、
+   * hit_count=0，界面上就变成「这个号一直被拦」——之前查证过的事实被一次运气抹掉，
+   * 用户下次还得把它当没试过的重来一遍。被拦时只记「什么时候试过、为什么没成」，
+   * 结论保留。
+   */
+  const prev = db
+    .prepare(`SELECT status, hit_count FROM bench_prospect WHERE school = ? AND account_name = ?`)
+    .get(school, accountName) as { status: string; hit_count: number } | undefined
+  const keepPrev = input.status === 'blocked' && prev?.status === 'found'
+
   db.prepare(
     `UPDATE bench_prospect
         SET status = ?, hit_count = ?, last_tried_at = ?, note = ?
       WHERE school = ? AND account_name = ?`
   ).run(
-    input.status,
-    input.hitCount,
+    keepPrev && prev ? prev.status : input.status,
+    keepPrev && prev ? prev.hit_count : input.hitCount,
     nowLocal(),
     (input.note ?? '').slice(0, 200),
     school,

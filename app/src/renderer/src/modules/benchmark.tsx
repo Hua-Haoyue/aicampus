@@ -524,7 +524,18 @@ function BenchmarkPage(): JSX.Element {
         }
       }
       const r = await window.api.benchMpExport()
-      return r.message
+      if (r.loggedOut) return r.message
+      if (!r.added) return r.message
+      /*
+       * 导出只拿到「目录」，正文还一篇没采。人已经坐在这儿等着了，
+       * 再让他去点一次「跑完队列」纯属多余——顺手推一轮，把能采的先落下来。
+       * drainQueue 自带 25 分钟上限，不会把窗口占死；没跑完会在提示里说还剩多少。
+       */
+      const d = await drainQueue()
+      const tail = `已采 ${d.fetched} 篇正文、抽出 ${d.activities} 场活动${
+        d.rest ? `，还剩 ${d.rest} 篇` : ''
+      }${d.blocked ? '（中途撞上微信验证，先歇一会儿再点）' : ''}`
+      return `${r.message}。${tail}`
     })
   }
 
@@ -639,7 +650,7 @@ function BenchmarkPage(): JSX.Element {
           a.articleCount - b.articleCount ||
           a.name.localeCompare(b.name)
       )
-      .slice(0, 5)
+      .slice(0, 6)
     if (!targets.length) {
       message.info('每所学校都有 2 场以上活动了，暂时不用补')
       return
@@ -649,10 +660,24 @@ function BenchmarkPage(): JSX.Element {
       const gained: string[] = []
       const failed: string[] = []
       let blocked = ''
+      /*
+       * 一轮只搜 6 次就收手。
+       *
+       * 百度一个出口 IP 大约放七八次，第八次开始 302 到图形验证码，之后整站
+       * 静默返回空结果。原来这里不管次数，五所学校 × 五个号 = 二十五次一股脑
+       * 冲上去，结果是前一两所成功、后面全被拦——用户看到的却是一串「没搜到」。
+       * 按次数收手，至少能保证「点一次就真的补上一两所」，剩下的下一轮再说。
+       */
+      let searched = 0
       for (const [i, t] of targets.entries()) {
+        if (searched >= 6) {
+          blocked = '这一轮已经搜了 6 次，快到百度的验证码线了'
+          break
+        }
         setBatchInfo({ i: i + 1, total: targets.length })
         try {
           const r = await window.api.benchDiscover(t.name)
+          searched += r.requests
           if (r.blocked) {
             blocked = r.message
             break
@@ -664,7 +689,7 @@ function BenchmarkPage(): JSX.Element {
         }
       }
       if (blocked) {
-        return `补到一半被拦下（${blocked}）。已入队：${gained.join('、') || '无'}。过 20–30 分钟再点一次`
+        return `补到一半停下（${blocked}）。已入队：${gained.join('、') || '无'}。过 20–30 分钟再点一次；想一次拿全，用「全量导出」`
       }
       if (!gained.length) {
         return `这 ${targets.length} 所都没搜到新文章，换几个账号名再试（点学校卡片上的「账号」）`
@@ -1251,7 +1276,7 @@ function BenchmarkPage(): JSX.Element {
               ? `只看已有数据的（${withData.length} 所）`
               : `显示全部 ${schoolList.length} 所`}
           </Button>
-          <Tooltip title="挑出活动不足两场、连对比表都进不去的 5 所学校，依次搜一遍。每所之间会停顿，整轮约两三分钟；中途撞上验证码会自动收工">
+          <Tooltip title="挑出活动不足两场、连对比表都进不去的学校，从最缺的开始依次搜。百度一个 IP 一轮只放七八次，所以这里搜满 6 次就收手——点一次能实打实补上一两所，想一次全补，用「全量导出」">
             <Button
               size="small"
               icon={<ThunderboltOutlined />}
@@ -1259,7 +1284,7 @@ function BenchmarkPage(): JSX.Element {
               disabled={!!busy && busy !== 'batch'}
               onClick={discoverBatch}
             >
-              补齐最缺的 5 所
+              补齐最缺的几所
             </Button>
           </Tooltip>
           <Tooltip title="走搜狗，对多所学校依次深采：一个号翻到底、每篇当场取正文。点一次挂机跑，中途撞验证会自动停">
