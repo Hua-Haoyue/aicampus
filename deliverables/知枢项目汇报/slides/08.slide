@@ -1,0 +1,68 @@
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: '60px 60px 0 60px' }}>
+    <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1A3358', lineHeight: 1.25 }}>
+        已经有 17 所高校、4400 余篇、880 余场活动在库里
+    </Text>
+    <Box style={{ height: 1, background: '#D3DBE5', marginTop: 18 }} />
+
+    <Box style={{ flexDirection: 'row', gap: 20, marginTop: 24 }}>
+        {[
+            { k: '接入高校', v: '17', u: '所', n: '沪上本科院校为主' },
+            { k: '公众号源', v: '69', u: '个', n: '学生会、团委、院系号' },
+            { k: '公开推文', v: '4400+', u: '篇', n: '4200 篇有正文' },
+            { k: '识别活动', v: '880+', u: '场', n: '覆盖 20 余类' }
+        ].map((x) => (
+            <Box key={x.k} style={{ flex: 1, flexDirection: 'column', gap: 6, padding: '16px 18px', background: '#EEF2F7', borderRadius: 10 }}>
+                <Text style={{ fontSize: 14, color: '#4A73A8' }}>{x.k}</Text>
+                <Box style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
+                    <Text style={{ fontSize: 44, fontWeight: 'bold', color: '#1A3358', lineHeight: 1 }}>{x.v}</Text>
+                    <Text style={{ fontSize: 15, color: '#4A73A8', paddingBottom: 4 }}>{x.u}</Text>
+                </Box>
+                <Text style={{ fontSize: 13, color: '#666666' }}>{x.n}</Text>
+            </Box>
+        ))}
+    </Box>
+
+    <Box style={{ flexDirection: 'row', gap: 40, marginTop: 30 }}>
+        <Box style={{ width: 690, flexDirection: 'column', gap: 10 }}>
+            <Text style={{ fontSize: 16, color: '#26282E', fontWeight: 'bold' }}>活动类型分布（前 6 类，共 20 余类）</Text>
+            {[
+                { k: '志愿服务', v: 247 },
+                { k: '竞赛', v: 141 },
+                { k: '沙龙分享', v: 123 },
+                { k: '学术讲座', v: 70 },
+                { k: '社会实践', v: 65 },
+                { k: '体育赛事', v: 60 }
+            ].map((x) => (
+                <Box key={x.k} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                    <Text style={{ fontSize: 15, color: '#4A4F57', width: 76 }}>{x.k}</Text>
+                    <Box style={{ width: 520, height: 16, background: '#F0F3F7', borderRadius: 4 }}>
+                        <Box style={{ width: Math.round((x.v / 247) * 520), height: 16, background: '#234B80', borderRadius: 4 }} />
+                    </Box>
+                    <Text style={{ fontSize: 15, color: '#26282E', width: 44, textAlign: 'right' }}>{x.v}</Text>
+                </Box>
+            ))}
+        </Box>
+
+        <Box style={{ width: 430, flexDirection: 'column', gap: 14 }}>
+            <Text style={{ fontSize: 16, color: '#26282E', fontWeight: 'bold' }}>这些数字说明什么</Text>
+            <Box style={{ flexDirection: 'column', gap: 10, padding: '16px 18px', background: '#F4F4F4', borderRadius: 10 }}>
+                <Text style={{ fontSize: 16, color: '#26282E', lineHeight: 1.6 }}>
+                    志愿服务和竞赛占了四成，正是学生会最常被问"别的学校怎么搞"的两类。
+                </Text>
+            </Box>
+            <Box style={{ flexDirection: 'column', gap: 10, padding: '16px 18px', background: '#F4F4F4', borderRadius: 10 }}>
+                <Text style={{ fontSize: 16, color: '#26282E', lineHeight: 1.6 }}>
+                    数据够支撑"按类型查做法"，但还不足以做跨校排名 —— 各校历史深度差得多。
+                </Text>
+            </Box>
+            <Text style={{ fontSize: 13, color: '#666666', lineHeight: 1.5 }}>
+                口径：推文按 urlKey 去重；活动为抽取结果，允许人工纠正后重算。
+            </Text>
+        </Box>
+    </Box>
+
+    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 26 }}>
+        <Text style={{ fontSize: 14, color: '#666666' }}>统计时点：2026-11-28，随采集持续增长</Text>
+        <Text style={{ fontSize: 14, color: '#666666' }}>08</Text>
+    </Box>
+</Slide>

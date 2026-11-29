@@ -18,7 +18,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Empty, Input, Segmented, Spin, Tag, Tooltip, message } from 'antd'
+import { Button, Empty, Input, Segmented, Select, Spin, Tag, Tooltip, message } from 'antd'
 import {
   BulbOutlined,
   CloseOutlined,
@@ -86,6 +86,8 @@ export function InsightPanel(): JSX.Element {
   const [days, setDays] = useState(0)
   const [sort, setSort] = useState<'score' | 'time' | 'buzz'>('score')
   const [scope, setScope] = useState<'all' | 'other' | 'home'>('all')
+  /** 归一后的活动类型。空串 = 不限。跨类型比分没意义，所以这是「和谁比」的开关 */
+  const [bucket, setBucket] = useState('')
   const [data, setData] = useState<BenchInsightPage | null>(null)
   const [loading, setLoading] = useState(false)
   const [openId, setOpenId] = useState<number | null>(null)
@@ -97,6 +99,8 @@ export function InsightPanel(): JSX.Element {
   const [size, setSize] = useState(60)
   /** 同一次会话里最多自动重算一次，避免每次改筛选都跑一秒的计算 */
   const autoRecalc = useRef(false)
+  /** 数据来源跑偏的提示看过一次就够了，别每改一次筛选就弹回来 */
+  const [warnOff, setWarnOff] = useState(false)
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true)
@@ -106,6 +110,7 @@ export function InsightPanel(): JSX.Element {
         days,
         sort,
         scope,
+        bucket: bucket || undefined,
         limit: size
       })
       /*
@@ -121,6 +126,7 @@ export function InsightPanel(): JSX.Element {
           days,
           sort,
           scope,
+          bucket: bucket || undefined,
           limit: size
         })
       }
@@ -130,7 +136,7 @@ export function InsightPanel(): JSX.Element {
     } finally {
       setLoading(false)
     }
-  }, [query, days, sort, scope, size])
+  }, [query, days, sort, scope, bucket, size])
 
   // 输入停顿 450ms 再查：每次按键都查一次，主进程要扫 1700 篇正文，会明显卡顿
   useEffect(() => {
@@ -173,8 +179,22 @@ export function InsightPanel(): JSX.Element {
   const total = data?.total ?? 0
   const searching = query.trim().length > 0
 
-  const emptyText = useMemo(() => {
-    if (!data) return '正在读库…'
+  /**
+   * 学校立不起来的源，占了多少场。
+   *
+   * 这不是「猜」，是直接数出来的：真实库里 244 场来自两个考研机构号，
+   * 榜单第一页能占掉大半。不说清楚，用户会以为评分本身有问题。
+   */
+  const noise = useMemo(() => {
+    const list = data?.unnamedSources ?? []
+    if (!list.length) return null
+    return {
+      count: list.reduce((n, x) => n + x.count, 0),
+      names: list.slice(0, 2).map((x) => x.name).join('、')
+    }
+  }, [data])
+
+  const emptyText = useMemo(() => {    if (!data) return '正在读库…'
     if (searching) return `没找到和「${query.trim()}」相关的活动`
     if (days > 0) return '这个时间范围里还没有活动，换个范围或点「全部」看看'
     return '库里还没有抽取过活动，先去「采集」把正文和字段补上'
@@ -258,8 +278,31 @@ export function InsightPanel(): JSX.Element {
           options={SCOPE_OPTIONS}
           onChange={(v) => setScope(v as 'all' | 'other' | 'home')}
         />
+        {/*
+          * 类型筛选不只是「缩小范围」，它是换参照系：一场二十人的读书会
+          * 在全校 450 场里排四百多名，在读书会里可能是第一。不分类就永远看不出这一点。
+          */}
+        <Select
+          size="small"
+          className="insp-bucket"
+          value={bucket || '__all__'}
+          onChange={(v) => setBucket(v === '__all__' ? '' : String(v))}
+          options={[
+            { label: '全部类型', value: '__all__' },
+            ...(data?.buckets ?? []).map((b) => ({
+              label: `${b.label} ${b.count}`,
+              value: b.label
+            }))
+          ]}
+        />
         <span className="insp-count">
-          {loading ? '筛选中…' : searching ? `命中 ${total} 场` : `共 ${total} 场`}
+          {loading
+            ? '筛选中…'
+            : searching
+              ? `命中 ${total} 场`
+              : bucket
+                ? `${bucket} · ${total} 场`
+                : `共 ${total} 场`}
         </span>
         <Tooltip title="采集或重抽之后分数会过时，点这里按现在的数据重算">
           <Button size="small" icon={<ReloadOutlined />} onClick={() => void recalcNow()}>
@@ -267,6 +310,24 @@ export function InsightPanel(): JSX.Element {
           </Button>
         </Tooltip>
       </div>
+
+      {!warnOff && noise ? (
+        <div className="insp-warn">
+          <span>
+            有 {noise.count} 场来自没登记学校的公众号（{noise.names}）
+            ——它们会把榜单前排占掉，也没法做校际对标。到「采集与管理 → 公众号」把它们停用，
+            榜单会干净很多。
+          </span>
+          <button
+            type="button"
+            className="insp-warn-x"
+            title="不再提示"
+            onClick={() => setWarnOff(true)}
+          >
+            <CloseOutlined />
+          </button>
+        </div>
+      ) : null}
 
       {data?.fallbackNote ? <div className="insp-fallback">{data.fallbackNote}</div> : null}
 
@@ -281,8 +342,19 @@ export function InsightPanel(): JSX.Element {
                   <div className="insp-card-head" onClick={() => setOpenId(open ? null : it.articleId)}>
                     <div className={`insp-score tone-${scoreTone(it.total)}`}>
                       <div className="insp-score-num">{it.total < 0 ? '—' : it.total}</div>
-                      <div className="insp-score-sub">
-                        {it.total < 0 ? '待评估' : rankText(it.rank, it.rankTotal)}
+                      <div
+                        className="insp-score-sub"
+                        title={
+                          it.kindRank > 0
+                            ? `同类（${it.bucket}）第 ${it.kindRank} 名，共 ${it.kindTotal} 场；全库第 ${it.rank} / ${it.rankTotal}`
+                            : undefined
+                        }
+                      >
+                        {it.total < 0
+                          ? '待评估'
+                          : it.kindRank > 0 && it.kindTotal >= 5
+                            ? `同类 ${it.kindRank}/${it.kindTotal}`
+                            : rankText(it.rank, it.rankTotal)}
                       </div>
                     </div>
                     <div className="insp-body">
@@ -341,6 +413,16 @@ export function InsightPanel(): JSX.Element {
                               <span>{p.why}</span>
                             </div>
                           ))}
+                          {it.kindRank > 0 ? (
+                            <div className="insp-why">
+                              <b>名次</b>
+                              <span>
+                                同类（{it.bucket}）第 {it.kindRank} / {it.kindTotal} 场；
+                                全库第 {it.rank} / {it.rankTotal} 场。
+                                校园活动的分数天然按规模走，所以同类内的名次更说明问题。
+                              </span>
+                            </div>
+                          ) : null}
                           <div className="insp-why insp-why-note">
                             <span>
                               分数只说明「这件事办得有多像样」，不代表质量高低。
@@ -348,6 +430,36 @@ export function InsightPanel(): JSX.Element {
                               看得见的证据算的，每一项上面都写明了依据。
                             </span>
                           </div>
+                        </div>
+                      ) : null}
+
+                      {it.peers.length ? (
+                        <div className="insp-block">
+                          <div className="insp-block-title">
+                            同类里做得更好的
+                            <span className="insp-block-sub">
+                              同样是{it.bucket}，这几所学校的证据更足，点开能直接对照
+                            </span>
+                          </div>
+                          {it.peers.map((p) => (
+                            <button
+                              key={p.articleId}
+                              type="button"
+                              className="insp-peer"
+                              title="在浏览器里打开这篇原文"
+                              onClick={() => void window.api.appOpenExternal(p.url)}
+                            >
+                              <span className="insp-peer-score">{p.total}</span>
+                              <span className="insp-peer-main">
+                                <span className="insp-peer-title">{p.title}</span>
+                                <span className="insp-peer-note">
+                                  <b>{p.school || '学校未识别'}</b>
+                                  {p.note ? ` · ${p.note}` : ''}
+                                </span>
+                              </span>
+                              <RightOutlined className="insp-peer-arrow" />
+                            </button>
+                          ))}
                         </div>
                       ) : null}
 

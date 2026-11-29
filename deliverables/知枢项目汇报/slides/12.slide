@@ -1,0 +1,31 @@
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, flexDirection: 'row' }}>
+    <Box style={{
+        width: 380, height: 720, background: '#234B80',
+        flexDirection: 'column', justifyContent: 'space-between', padding: '72px 44px'
+    }}>
+        <Text style={{ fontSize: 15, color: '#82A1C4', letterSpacing: 2 }}>ZHISHU</Text>
+        <Text style={{ fontSize: 22, color: '#FFFFFF', lineHeight: 1.5 }}>
+            校园多源信息融合
+            <br />
+            与智能工作流平台
+        </Text>
+        <Text style={{ fontSize: 14, color: '#82A1C4' }}>2026</Text>
+    </Box>
+
+    <Box style={{ flex: 1, height: 720, flexDirection: 'column', justifyContent: 'center', padding: '0 60px', gap: 22 }}>
+        <Box style={{ height: 1, background: '#D3DBE5', width: 120 }} />
+        <Text style={{ fontSize: 52, fontWeight: 'bold', color: '#1A3358', lineHeight: 1.25 }}>
+            让"别的学校怎么做"
+            <br />
+            有处可查
+        </Text>
+        <Text style={{ fontSize: 19, color: '#4A4F57', lineHeight: 1.7, width: 680 }}>
+            现在收的是公开推文，留的是能复用的做法。下一步把它接进迎新和毕业季，
+            让找参考这件事不再靠人硬翻。
+        </Text>
+        <Box style={{ flexDirection: 'row', gap: 48, marginTop: 18 }}>
+            <Text style={{ fontSize: 14, color: '#666666' }}>校学生会生活权益部</Text>
+            <Text style={{ fontSize: 14, color: '#666666' }}>2026 年 11 月</Text>
+        </Box>
+    </Box>
+</Slide>

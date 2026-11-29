@@ -1,0 +1,70 @@
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: '60px 60px 0 60px' }}>
+    <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1A3358', lineHeight: 1.25 }}>
+        三条取文通道里，只有合集能免登录、大批量地拿
+    </Text>
+    <Box style={{ height: 1, background: '#D3DBE5', marginTop: 18 }} />
+
+    <Box style={{ flexDirection: 'column', marginTop: 26, gap: 16 }}>
+        {[
+            {
+                name: '搜索（百度 / 搜狗）',
+                gate: '免登录',
+                gateBg: '#EEF2F7',
+                gateColor: '#234B80',
+                desc: '一页 10 条，一个出口 IP 七八次就跳验证页；能拿到"有这篇文章"，拿不到"这个号一共有多少"',
+                level: 1,
+                levelText: '单校几十篇封顶'
+            },
+            {
+                name: '合集（公众号自建专辑）',
+                gate: '免登录',
+                gateBg: '#EEF2F7',
+                gateColor: '#234B80',
+                desc: '一本合集一页 20 条、可翻到底，按主题把一个号的历史文章成组取回；前提是这个号自己建过合集',
+                level: 3,
+                levelText: '单号可上千篇'
+            },
+            {
+                name: '公众号后台接口',
+                gate: '需登录 + 有权限',
+                gateBg: '#F4F4F4',
+                gateColor: '#8C929A',
+                desc: '能列任意号的全部文章，但要有能进后台、且被允许"查看其他公众号"的账号；一次取到 600 条左右就被限流',
+                level: 2,
+                levelText: '一天数百篇'
+            }
+        ].map((x) => (
+            <Box key={x.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 24, padding: '18px 22px', background: '#FFFFFF', border: '1px solid #D3DBE5', borderRadius: 10 }}>
+                <Box style={{ width: 250, flexDirection: 'column', gap: 8 }}>
+                    <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#26282E' }}>{x.name}</Text>
+                    <Box style={{ flexDirection: 'row' }}>
+                        <Text style={{ fontSize: 13, color: x.gateColor, background: x.gateBg, padding: '3px 10px', borderRadius: 10 }}>{x.gate}</Text>
+                    </Box>
+                </Box>
+                <Text style={{ width: 560, fontSize: 16, color: '#4A4F57', lineHeight: 1.55 }}>{x.desc}</Text>
+                <Box style={{ width: 240, flexDirection: 'column', gap: 10 }}>
+                    <Box style={{ flexDirection: 'row', gap: 6 }}>
+                        {[1, 2, 3].map((i) => (
+                            <Box key={i} style={{ width: 26, height: 10, borderRadius: 5, background: i <= x.level ? '#234B80' : '#D3DBE5' }} />
+                        ))}
+                    </Box>
+                    <Text style={{ fontSize: 14, color: '#666666' }}>{x.levelText}</Text>
+                </Box>
+            </Box>
+        ))}
+    </Box>
+
+    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 28, marginTop: 26, padding: '18px 24px', background: '#1A3358', borderRadius: 8 }}>
+        <Text style={{ fontSize: 19, color: '#FFFFFF', width: 700 }}>
+            复旦 1002 篇里，989 条来自它自己建的 18 本合集 —— 这就是"量"从哪来的答案。
+        </Text>
+        <Text style={{ fontSize: 14, color: '#82A1C4', width: 360 }}>
+            推论同样成立：没建合集的号，这条路就是空的，只能退回搜索或后台。
+        </Text>
+    </Box>
+
+    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 }}>
+        <Text style={{ fontSize: 14, color: '#666666' }}>来源：本机抓取实测（2026-11），接口返回码与字节数均留存于日志</Text>
+        <Text style={{ fontSize: 14, color: '#666666' }}>04</Text>
+    </Box>
+</Slide>

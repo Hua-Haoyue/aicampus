@@ -704,6 +704,26 @@ export interface BenchSiblingRef {
   publishedAt: string | null
 }
 
+/**
+ * 同类型里分数更高的一场。
+ *
+ * 这是「对标」真正能落地的地方：谈「可借鉴」，光给一个分数没有用，
+ * 得让人看见「同样是知识竞赛，这所学校比本校多做了哪几件事」。
+ * 所以只带能直接对照的几项，不带整篇正文。
+ */
+export interface BenchPeerRef {
+  articleId: number
+  title: string
+  /** 原文地址，点一下能对照着读 */
+  url: string
+  school: string
+  total: number
+  buzz: number
+  quality: number
+  /** 一句话依据，卡片上直接显示 */
+  note: string
+}
+
 export interface BenchInsightItem {
   articleId: number
   title: string
@@ -728,6 +748,19 @@ export interface BenchInsightItem {
   rank: number
   /** 参与排名的活动总数，用来显示「第 12 名 / 共 454 场」 */
   rankTotal: number
+  /**
+   * 归一后的活动类型（比赛与竞赛 / 晚会与演出…）。
+   *
+   * 跨类型比分数没有意义：一场 3000 人的迎新晚会和一场二十人的读书会，
+   * 谁「更好」这个问题本身就不成立。所以排序之外还得给一个参照系。
+   */
+  bucket: string
+  /** 同类型内名次（1 开始）。0 = 这个类型没法比（未标注/其他）或未评分 */
+  kindRank: number
+  /** 同类型内参与比较的场数 */
+  kindTotal: number
+  /** 同类型里分数更高的几场（不同学校各取一场），回答「人家多做了什么」 */
+  peers: BenchPeerRef[]
   note: string
   parts: BenchScorePart[]
   clusterId: string
@@ -748,6 +781,8 @@ export interface BenchInsightFilter {
   days?: number
   school?: string
   kind?: string
+  /** 归一后的类型桶（比赛与竞赛…）。精确匹配，和 kind 的自由文本不同 */
+  bucket?: string
   /** all = 不限；other = 只看外校（对标要看的正是外校） */
   scope?: 'all' | 'home' | 'other'
   sort?: 'score' | 'time' | 'buzz'
@@ -766,6 +801,16 @@ export interface BenchInsightPage {
   /** 全库已评分的活动数 / 还没评的 */
   scored: number
   pending: number
+  /** 库里各活动类型的场数，给筛选下拉用。顺序按场数从多到少 */
+  buckets?: { label: string; count: number }[]
+  /**
+   * 登记不上学校的源（考研机构、留学中介这类）。
+   *
+   * 它们的稿子照样被抽成「活动」、照样参与排序，实测能占到全库三分之一、
+   * 还把榜单前排占满——用户第一眼看到「心理学考研复试解读 第 1 名」，
+   * 会以为这个评分是坏的。所以把它摊开讲，并指路到停用按钮。
+   */
+  unnamedSources?: { name: string; count: number }[]
   /**
    * 检索没命中时的一句话。
    *
@@ -864,7 +909,7 @@ export interface BenchApi {
    *
    * 只需要做一次：登录态存在独立的持久分区里，应用重启、重装都还在（约 4 天）。
    */
-  benchMpLogin(): Promise<{ ok: boolean; message: string }>
+  benchMpLogin(): Promise<{ ok: boolean; message: string; limited?: boolean }>
   /** 当前是否已有可用登录态。界面用它决定按钮文案，不会弹窗 */
   benchMpStatus(): Promise<{ logged: boolean }>
   /**

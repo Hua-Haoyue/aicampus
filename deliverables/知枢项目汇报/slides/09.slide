@@ -1,0 +1,64 @@
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: '60px 60px 0 60px' }}>
+    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingBottom: 16 }}>
+        <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1A3358', lineHeight: 1.25 }}>
+            邮件、群聊、待办是同一套流程的另外几个入口
+        </Text>
+        <Text style={{ fontSize: 15, color: '#4A73A8' }}>都在，但都还没做深</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#D3DBE5' }} />
+
+    <Box style={{ flexDirection: 'row', gap: 20, marginTop: 26 }}>
+        {[
+            {
+                t: '邮件接入',
+                s: '已可用',
+                d: '只读连邮箱，把通知、报名、材料要求抽成待办；不改原邮箱，不代发。',
+                k: 'IMAP 只读'
+            },
+            {
+                t: '群聊信息',
+                s: '已可用',
+                d: '接入群消息做摘要与待办提取，只读不改群，不替代群里的通知。',
+                k: 'QQ 群'
+            },
+            {
+                t: '待办与提醒',
+                s: '已可用',
+                d: '把来自推文、邮件、群聊的事归一到一个清单，按截止时间提醒。',
+                k: '统一清单'
+            },
+            {
+                t: '灵感库',
+                s: '试用中',
+                d: '看到一个好活动随手记一句，自动挂上原文链接，做方案时直接翻。',
+                k: '随手记 + 关联'
+            }
+        ].map((x) => (
+            <Box key={x.t} style={{ flex: 1, flexDirection: 'column', gap: 10, padding: '18px 18px 20px 18px', background: '#FFFFFF', border: '1px solid #D3DBE5', borderRadius: 10 }}>
+                <Box style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#26282E' }}>{x.t}</Text>
+                    <Text style={{ fontSize: 12, color: '#234B80', background: '#EEF2F7', padding: '3px 8px', borderRadius: 9 }}>{x.s}</Text>
+                </Box>
+                <Text style={{ fontSize: 15, color: '#4A4F57', lineHeight: 1.6 }}>{x.d}</Text>
+                <Text style={{ fontSize: 13, color: '#666666' }}>{x.k}</Text>
+            </Box>
+        ))}
+    </Box>
+
+    <Box style={{ flexDirection: 'row', gap: 20, marginTop: 20 }}>
+        {[
+            { t: '为什么先做公众号', d: '因为校园活动的第一落点几乎都在公众号：发得早、写得全、带图带报名入口。' },
+            { t: '其他入口怎么定位', d: '都是"顺带能接"，不单独投入。真要用起来，靠的还是同一套抽取与检索。' }
+        ].map((x) => (
+            <Box key={x.t} style={{ flex: 1, flexDirection: 'column', gap: 8, padding: '18px 22px', background: '#F4F4F4', borderRadius: 10 }}>
+                <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#234B80' }}>{x.t}</Text>
+                <Text style={{ fontSize: 16, color: '#26282E', lineHeight: 1.6 }}>{x.d}</Text>
+            </Box>
+        ))}
+    </Box>
+
+    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 28 }}>
+        <Text style={{ fontSize: 14, color: '#666666' }}>四个入口共用同一套抽取、去重与检索，不重复造轮子</Text>
+        <Text style={{ fontSize: 14, color: '#666666' }}>09</Text>
+    </Box>
+</Slide>

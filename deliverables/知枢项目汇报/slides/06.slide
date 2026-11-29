@@ -1,0 +1,63 @@
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: '60px 60px 0 60px' }}>
+    <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1A3358', lineHeight: 1.25 }}>
+        一篇文章进来，出去的是一条能筛能比的活动记录
+    </Text>
+    <Box style={{ height: 1, background: '#D3DBE5', marginTop: 18 }} />
+
+    <Box style={{ flexDirection: 'row', alignItems: 'center', marginTop: 34, gap: 28 }}>
+        <Box style={{ width: 400, flexDirection: 'column', gap: 12, padding: '22px 24px', background: '#F4F4F4', borderRadius: 10 }}>
+            <Text style={{ fontSize: 13, color: '#666666', letterSpacing: 1 }}>一篇公开推文</Text>
+            <Text style={{ fontSize: 21, fontWeight: 'bold', color: '#26282E', lineHeight: 1.4 }}>
+                「春季校园迷你马拉松开始报名」
+            </Text>
+            <Text style={{ fontSize: 15, color: '#4A4F57', lineHeight: 1.6 }}>
+                正文里有报名时间、路线、主办单位、参赛资格、往年照片，混在寒暄和排版里。
+            </Text>
+            <Text style={{ fontSize: 13, color: '#666666' }}>来源：沪上某高校学生会号 · 2026-04</Text>
+        </Box>
+
+        <Box style={{ width: 90, flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+            <Text style={{ fontSize: 30, color: '#234B80' }}>→</Text>
+            <Text style={{ fontSize: 13, color: '#666666', textAlign: 'center', lineHeight: 1.4 }}>
+                判断 + 抽取
+                <br />
+                不改变原文
+            </Text>
+        </Box>
+
+        <Box style={{ width: 606, flexDirection: 'column', gap: 10 }}>
+            {[
+                { k: '活动类型', v: '体育赛事', extra: '20 余类之一' },
+                { k: '举办时间', v: '2026-05 第 2 周', extra: '按周归一，便于横向比' },
+                { k: '组织方式', v: '体育部主办 · 院系承办 · 线上报名', extra: '' },
+                { k: '宣传形式', v: '推文预热 + 海报 + 报名表', extra: '' },
+                { k: '参与对象', v: '全校本科生 · 限 800 人', extra: '' },
+                { k: '出处', v: '保留原文链接', extra: '随时回看、可引用' }
+            ].map((f) => (
+                <Box key={f.k} style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingBottom: 8, borderBottom: '1px solid #EEF2F7' }}>
+                    <Text style={{ fontSize: 15, color: '#666666', width: 96 }}>{f.k}</Text>
+                    <Text style={{ fontSize: 18, color: '#26282E', fontWeight: 'bold', width: 286 }}>{f.v}</Text>
+                    <Text style={{ fontSize: 13, color: '#4A73A8', width: 178 }}>{f.extra}</Text>
+                </Box>
+            ))}
+        </Box>
+    </Box>
+
+    <Box style={{ flexDirection: 'row', gap: 24, marginTop: 36 }}>
+        <Box style={{ flex: 1, padding: '16px 20px', background: '#EEF2F7', borderRadius: 8 }}>
+            <Text style={{ fontSize: 16, color: '#26282E', lineHeight: 1.6 }}>
+                判断错的不删：标成"非活动"留在库里，下次规则改了可以重跑。
+            </Text>
+        </Box>
+        <Box style={{ flex: 1, padding: '16px 20px', background: '#EEF2F7', borderRadius: 8 }}>
+            <Text style={{ fontSize: 16, color: '#26282E', lineHeight: 1.6 }}>
+                抽不全的留空，不猜。空着比编一个更像"看起来对"的强。
+            </Text>
+        </Box>
+    </Box>
+
+    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 26 }}>
+        <Text style={{ fontSize: 14, color: '#666666' }}>示例为脱敏改写，字段定义见系统内抽取规则</Text>
+        <Text style={{ fontSize: 14, color: '#666666' }}>06</Text>
+    </Box>
+</Slide>

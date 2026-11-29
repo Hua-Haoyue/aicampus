@@ -52,3 +52,12 @@ output/*.zip
 !output/知枢-示例数据-zhishu.db
 # 随包内置的干净示例库要进仓库，否则构建出来的 exe 首次启动是空界面
 !app/resources/demo.db
+
+# 找号工具里的 Node 运行时（83 MB，别人可自行下载；源码和 cmd 照常进仓库）
+tools/找号工具/node.exe
+tools/找号工具/cache/
+
+# 参赛报名表含真实人员名单，不进公开仓库；汇报 PPT 可以公开
+deliverables/*.docx
+deliverables/.slidep/
+deliverables/知枢项目汇报/.slidep/

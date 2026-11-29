@@ -533,6 +533,17 @@ function BenchmarkPage(): JSX.Element {
           message.warning(login.message)
           return ''
         }
+        /*
+         * 登录成功但后台在限流：这句必须说，不能跳到导出。
+         *
+         * 跳过去只会第一个号就撞 freq control 白跑一趟，然后弹一句「限流」——
+         * 人会以为软件在甩锅。在这儿停住，把「登录态留着、等半小时直接点导出」
+         * 这件事讲清楚，他就不用再扫第二次码。
+         */
+        if (login.limited) {
+          message.warning(login.message)
+          return ''
+        }
       }
       const r = await window.api.benchMpExport()
       if (r.loggedOut) return r.message
@@ -672,17 +683,20 @@ function BenchmarkPage(): JSX.Element {
       const failed: string[] = []
       let blocked = ''
       /*
-       * 一轮只搜 6 次就收手。
+       * 一轮搜 12 次就收手。
        *
-       * 百度一个出口 IP 大约放七八次，第八次开始 302 到图形验证码，之后整站
+       * 百度一个出口 IP 大概放十几次，再往下就 302 到图形验证码，之后整站
        * 静默返回空结果。原来这里不管次数，五所学校 × 五个号 = 二十五次一股脑
        * 冲上去，结果是前一两所成功、后面全被拦——用户看到的却是一串「没搜到」。
-       * 按次数收手，至少能保证「点一次就真的补上一两所」，剩下的下一轮再说。
+       *
+       * 现在每个号会往下翻 3 页（一页十条），所以 12 次大约等于
+       * 「一所学校的四个号翻到底」。同一个号多翻两页，比多换一个号更值：
+       * 实测同一个号第 2、3 页里八成还是它自己的文章。
        */
       let searched = 0
       for (const [i, t] of targets.entries()) {
-        if (searched >= 6) {
-          blocked = '这一轮已经搜了 6 次，快到百度的验证码线了'
+        if (searched >= 12) {
+          blocked = '这一轮已经搜了 12 次，快到百度的验证码线了'
           break
         }
         setBatchInfo({ i: i + 1, total: targets.length })
@@ -1308,7 +1322,7 @@ function BenchmarkPage(): JSX.Element {
               ? `只看已有数据的（${withData.length} 所）`
               : `显示全部 ${schoolList.length} 所`}
           </Button>
-          <Tooltip title="挑出活动不足两场、连对比表都进不去的学校，从最缺的开始依次搜。百度一个 IP 一轮只放七八次，所以这里搜满 6 次就收手——点一次能实打实补上一两所，想一次全补，用「全量导出」">
+          <Tooltip title="挑出活动不足两场、连对比表都进不去的学校，从最缺的开始依次搜。每个号往下翻三页，百度一轮大约放十几次，所以搜满 12 次收手——点一次能实打实补上一所学校">
             <Button
               size="small"
               icon={<ThunderboltOutlined />}
@@ -1341,7 +1355,7 @@ function BenchmarkPage(): JSX.Element {
               深挖合集
             </Button>
           </Tooltip>
-          <Tooltip title="用你的公众号后台身份，把每个号发过的全部历史文章列表导进来（标题、时间、链接；正文随后由「跑完队列」采）。这是唯一能拿到「某个号每一篇」的通道。首次要扫一次码，登录态存 4 天">
+          <Tooltip title="扫码一次，把这个号发过的全部历史文章导进来（登录态存 4 天）。这是唯一能拿到「某号每一篇」的通道；不扫码的话，每个号只能搜到被百度收录的几十篇">
             <Button
               size="small"
               icon={<CloudDownloadOutlined />}

@@ -28,7 +28,7 @@ import { QceRuntime, isLegacyQqPath } from '../services/im/qceRuntime'
 import { IM_IPC } from '../../shared/im'
 import { ImService } from '../services/im/service'
 import { BenchmarkService } from '../services/benchmark/service'
-import { MpAdmin } from '../services/benchmark/mpadmin'
+import { MpAdmin, mpLog } from '../services/benchmark/mpadmin'
 import { xlsxToCsv } from '../services/benchmark/xlsx'
 import { registerBenchIpc } from './benchmark'
 import { chatCompletion } from '../services/ai/analyzer'
@@ -132,6 +132,8 @@ export function registerIpc(
       }
       return { path: file, text }
     },
+    /** 排错日志，和 electron 的 startup.log 同一个文件 */
+    log: mpLog,
     /**
      * 公众号后台全量导出。
      *
@@ -139,7 +141,9 @@ export function registerIpc(
      * 需要用户扫一次码，但扫码是为了**我们自己**能采，客户那边装包即用。
      */
     mp: {
-      isLogged: () => mpAdmin.logged,
+      // 不是直接读 getter：cookie 还在就顺手把上次的登录复活过来，
+      // 否则「明明扫过、一重启又要扫」这件事永远说不清
+      isLogged: () => mpAdmin.isLogged(),
       /*
        * 父窗口在这里自己找，不从外面传。
        *
@@ -149,7 +153,8 @@ export function registerIpc(
        * 与其在两层之间传一个类型对不上的东西，不如在这里问一句谁在前台。
        */
       login: () => mpAdmin.openLogin(BrowserWindow.getFocusedWindow()),
-      exportOne: (school, name, onProgress) => mpAdmin.exportAccount(school, name, onProgress)
+      exportOne: (school, name, onProgress, opts) =>
+        mpAdmin.exportAccount(school, name, onProgress, opts)
     }
   })
 

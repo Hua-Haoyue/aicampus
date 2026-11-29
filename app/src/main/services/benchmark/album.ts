@@ -44,6 +44,12 @@ const ALBUM_PAGE_SIZE = 10
 /** 一本合集最多翻多少页。200 篇足够覆盖一个系列的全程，再多就是在啃别人的历史库了 */
 export const ALBUM_MAX_PAGE = 20
 
+/**
+ * 正常文章页 3MB 往上。低于这个数只可能是微信的验证页/错误页——
+ * 它不是 4xx，就是 200 + 一小段 HTML，不按字节数看会当成「这号没内容」。
+ */
+const BLOCK_MIN_BYTES = 200_000
+
 /** 两次请求之间歇一下。这个接口没有验证码，但也没必要把人家打疼 */
 const GAP_MS = 300
 
@@ -223,15 +229,35 @@ export async function mineAlbums(db: DatabaseSync, options: AlbumMineOptions = {
       note: '正在从它的文章里找合集'
     })
 
-    let refs: { biz: string; albumIds: string[] }
+    /*
+     * 探针必须分清「这号没有合集」和「微信把我们拦了」。
+     *
+     * 11-28 实测：文章页抓了二十来次之后，微信不再报错，而是回一个 200 的
+     * 17KB 验证页。extractAlbumRefs 在那种页面上当然什么都找不到，于是被判成
+     * 「这个号没挂合集」，还顺手 markAlbumScanned 钉死一周——真正有合集的号
+     * 就这样被错过了，而且一句提示都没有。正常文章页 3MB 往上、一定带 var biz，
+     * 拿这两个当判据，宁可重探一次，也不要静默跳过。
+     */
+    let html = ''
     try {
-      refs = extractAlbumRefs(await getText(target.url))
+      html = await getText(target.url)
     } catch {
       failed += 1
       // 探针失败不算「探过了」：下次还该重试，否则一次网络抖动就把这个源钉死一周
       continue
     }
+    if (html.length < BLOCK_MIN_BYTES || !/var\s+biz/.test(html)) {
+      failed += 1
+      options.onProgress?.({
+        current: index + 1,
+        total: targets.length,
+        account: target.name,
+        note: `文章页只有 ${Math.round(html.length / 1024)}KB，被微信拦了，跳过（明天再试）`
+      })
+      continue
+    }
 
+    const refs = extractAlbumRefs(html)
     if (!refs.biz || !refs.albumIds.length) {
       markAlbumScanned(db, target.id)
       continue

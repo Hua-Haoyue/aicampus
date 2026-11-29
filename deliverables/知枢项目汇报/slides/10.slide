@@ -1,0 +1,60 @@
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: '60px 60px 0 60px' }}>
+    <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1A3358', lineHeight: 1.25 }}>
+        卡点不在技术，在额度、权限和"这个号压根没建合集"
+    </Text>
+    <Box style={{ height: 1, background: '#D3DBE5', marginTop: 18 }} />
+
+    <Box style={{ flexDirection: 'row', marginTop: 24, paddingBottom: 8 }}>
+        <Text style={{ fontSize: 14, color: '#666666', width: 520, letterSpacing: 1 }}>风险 / 边界</Text>
+        <Text style={{ fontSize: 14, color: '#666666', width: 640, letterSpacing: 1 }}>我们的应对</Text>
+    </Box>
+
+    <Box style={{ flexDirection: 'column' }}>
+        {[
+            {
+                r: '抓多了就被拦：文章页回验证页、后台接口限流',
+                rd: '实测一晚上抓 20 多个号就触发；后台接口约 600 条就 freq control',
+                a: '分轮采、留断点、按 IP 与配额排队',
+                ad: '被拦即停，不硬顶；下次从断点继续，不重采'
+            },
+            {
+                r: '后台导出要有权限的公众号',
+                rd: '新注册的空号能登录，但列不出别人的文章',
+                a: '主走免登录合集，后台只作补充',
+                ad: '不把整条链路押在一个账号上'
+            },
+            {
+                r: '13 所学校没有建过合集',
+                rd: '复旦靠 18 本合集拿到 989 条；这批号一本都没有',
+                a: '先认主号，再谈合集；没有就退回搜索',
+                ad: '如实说明量上限，不承诺"每校千篇"'
+            }
+        ].map((x) => (
+            <Box key={x.r} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Box style={{ width: 500, flexDirection: 'row', gap: 10, padding: '16px 0', borderTop: '1px solid #EEF2F7' }}>
+                    <Box style={{ width: 6, height: 6, borderRadius: 3, background: '#C0392B', marginTop: 8 }} />
+                    <Box style={{ flexDirection: 'column', gap: 5, width: 470 }}>
+                        <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#26282E', lineHeight: 1.35 }}>{x.r}</Text>
+                        <Text style={{ fontSize: 14, color: '#666666', lineHeight: 1.5 }}>{x.rd}</Text>
+                    </Box>
+                </Box>
+                <Text style={{ fontSize: 20, color: '#82A1C4', width: 60, textAlign: 'center' }}>→</Text>
+                <Box style={{ width: 600, flexDirection: 'column', gap: 5, padding: '16px 0', borderTop: '1px solid #EEF2F7' }}>
+                    <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#234B80', lineHeight: 1.35 }}>{x.a}</Text>
+                    <Text style={{ fontSize: 14, color: '#4A4F57', lineHeight: 1.5 }}>{x.ad}</Text>
+                </Box>
+            </Box>
+        ))}
+    </Box>
+
+    <Box style={{ marginTop: 22, padding: '16px 22px', background: '#1A3358', borderRadius: 8 }}>
+        <Text style={{ fontSize: 19, color: '#FFFFFF' }}>
+            能承诺的是"公开信息不遗漏地收进来"，不能承诺的是"每个学校都有一千篇"—— 后者取决于对方建没建合集。
+        </Text>
+    </Box>
+
+    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 }}>
+        <Text style={{ fontSize: 14, color: '#666666' }}>依据：本机日志中的返回码与字节数，2026-11-27 至 11-28</Text>
+        <Text style={{ fontSize: 14, color: '#666666' }}>10</Text>
+    </Box>
+</Slide>

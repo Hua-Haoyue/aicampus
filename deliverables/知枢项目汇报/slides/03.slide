@@ -1,0 +1,71 @@
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: '60px 60px 0 60px' }}>
+    <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1A3358', lineHeight: 1.25 }}>
+        找一份别校的活动参考，过去是三个人的半天
+    </Text>
+    <Box style={{ height: 1, background: '#D3DBE5', marginTop: 18 }} />
+
+    <Box style={{ flexDirection: 'row', gap: 40, marginTop: 30 }}>
+        <Box style={{ width: 540, flexDirection: 'column' }}>
+            <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Box style={{ width: 8, height: 8, borderRadius: 4, background: '#8C929A' }} />
+                <Text style={{ fontSize: 19, color: '#666666', fontWeight: 'bold' }}>现在：人工翻</Text>
+            </Box>
+            <Box style={{ flexDirection: 'column', marginTop: 20, gap: 14 }}>
+                {[
+                    { n: '1', t: '逐个点开公众号，翻历史消息', s: '20 个号 ≈ 40 分钟' },
+                    { n: '2', t: '一篇篇读，判断是不是活动、记下来', s: '20 篇 ≈ 1 小时' },
+                    { n: '3', t: '整理成能给别人看的表格和链接', s: '≈ 1 小时' }
+                ].map((x) => (
+                    <Box key={x.n} style={{ flexDirection: 'row', gap: 14, padding: '16px 18px', background: '#F4F4F4', borderRadius: 10 }}>
+                        <Text style={{ fontSize: 17, color: '#8C929A', fontWeight: 'bold', width: 18 }}>{x.n}</Text>
+                        <Box style={{ flexDirection: 'column', gap: 4 }}>
+                            <Text style={{ fontSize: 18, color: '#26282E' }}>{x.t}</Text>
+                            <Text style={{ fontSize: 14, color: '#666666' }}>{x.s}</Text>
+                        </Box>
+                    </Box>
+                ))}
+            </Box>
+            <Text style={{ fontSize: 15, color: '#666666', marginTop: 14 }}>
+                而且翻完不留档：换个人接，从零开始。
+            </Text>
+        </Box>
+
+        <Box style={{ width: 1, background: '#D3DBE5' }} />
+
+        <Box style={{ width: 540, flexDirection: 'column' }}>
+            <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Box style={{ width: 8, height: 8, borderRadius: 4, background: '#234B80' }} />
+                <Text style={{ fontSize: 19, color: '#234B80', fontWeight: 'bold' }}>用知枢：一次检索</Text>
+            </Box>
+            <Box style={{ flexDirection: 'column', marginTop: 20, gap: 14 }}>
+                {[
+                    { n: '1', t: '后台按校、按类型持续采集公开推文', s: '69 个号自动跑，不用人盯' },
+                    { n: '2', t: '逐篇判断是否活动，抽成结构化条目', s: '一次判断，全库可复用' },
+                    { n: '3', t: '检索、筛选、导出，附原文链接', s: '几分钟出一份可发的材料' }
+                ].map((x) => (
+                    <Box key={x.n} style={{ flexDirection: 'row', gap: 14, padding: '16px 18px', background: '#EEF2F7', borderRadius: 10 }}>
+                        <Text style={{ fontSize: 17, color: '#234B80', fontWeight: 'bold', width: 18 }}>{x.n}</Text>
+                        <Box style={{ flexDirection: 'column', gap: 4 }}>
+                            <Text style={{ fontSize: 18, color: '#26282E' }}>{x.t}</Text>
+                            <Text style={{ fontSize: 14, color: '#4A73A8' }}>{x.s}</Text>
+                        </Box>
+                    </Box>
+                ))}
+            </Box>
+            <Text style={{ fontSize: 15, color: '#234B80', marginTop: 14 }}>
+                留下的是库：越用越厚，人换了照样能用。
+            </Text>
+        </Box>
+    </Box>
+
+    <Box style={{ marginTop: 26, padding: '16px 22px', background: '#1A3358', borderRadius: 8 }}>
+        <Text style={{ fontSize: 19, color: '#FFFFFF' }}>
+            信息一直是公开的，缺的不是渠道，是一条能重复跑、能留档的流水线。
+        </Text>
+    </Box>
+
+    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 22 }}>
+        <Text style={{ fontSize: 14, color: '#666666' }}>口径：耗时按 20 个号、每号 10 分钟、每篇 3 分钟估算，实际随人工熟练度浮动</Text>
+        <Text style={{ fontSize: 14, color: '#666666' }}>03</Text>
+    </Box>
+</Slide>

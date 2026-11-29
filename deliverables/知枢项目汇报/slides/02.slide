@@ -1,0 +1,27 @@
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: '60px 60px 0 60px' }}>
+    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingBottom: 18 }}>
+        <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1A3358' }}>四章：从问题到边界</Text>
+        <Text style={{ fontSize: 15, color: '#4A73A8', letterSpacing: 2 }}>CONTENTS</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#D3DBE5' }} />
+
+    <Box style={{ flexDirection: 'column', marginTop: 8 }}>
+        {[
+            { n: '01', t: '为什么做', d: '找一份别校的活动参考，现在要翻几十个号、耗半天' },
+            { n: '02', t: '公众号这条主线', d: '采集、识别、对标 —— 系统最有分量的部分都在这里' },
+            { n: '03', t: '系统怎么搭', d: '四步流水线，每一步都能单独重跑、单独换规则' },
+            { n: '04', t: '成效与边界', d: '已有多少数据，还卡在哪，下一步做什么' }
+        ].map((x) => (
+            <Box key={x.n} style={{ flexDirection: 'row', alignItems: 'center', padding: '26px 0', gap: 40, borderBottom: '1px solid #D3DBE5' }}>
+                <Text style={{ fontSize: 30, fontWeight: 'bold', color: '#234B80', width: 76 }}>{x.n}</Text>
+                <Text style={{ fontSize: 27, fontWeight: 'bold', color: '#26282E', width: 300 }}>{x.t}</Text>
+                <Text style={{ fontSize: 17, color: '#666666', width: 660 }}>{x.d}</Text>
+            </Box>
+        ))}
+    </Box>
+
+    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 34 }}>
+        <Text style={{ fontSize: 14, color: '#666666' }}>知枢 · 校园信息工作台</Text>
+        <Text style={{ fontSize: 14, color: '#666666' }}>02</Text>
+    </Box>
+</Slide>

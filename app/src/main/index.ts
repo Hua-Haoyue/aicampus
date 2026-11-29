@@ -12,6 +12,7 @@ import { createTray } from './tray'
 import { createConfirmedExternalOpener } from './services/externalLinkSafety'
 import { registerExternalOpener } from './services/externalOpen'
 import { disposeFetcher } from './services/benchmark/fetcher'
+import { MP_PARTITION } from './services/benchmark/mpadmin'
 import { APP_ID, APP_NAME, prepareUserData } from './brand'
 import type { Tray } from 'electron'
 
@@ -133,21 +134,37 @@ if (!gotLock) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore()
-      mainWindow.show()
-      mainWindow.focus()
-    }
+    startupLog('收到第二次启动请求：把已有窗口提到前台')
+    showWindow()
   })
 
+  /**
+   * 把主窗口拎到最前面。
+   *
+   * 只写 show() + focus() 是不够的：Windows 有「前台锁」，一个不是由鼠标直接
+   * 激活的进程调用 SetForegroundWindow，系统会直接无视，只在任务栏闪一下。
+   * 于是用户双击桌面图标，日志里明明记着「收到第二次启动请求」，屏幕却纹丝不动，
+   * 看上去就是「打不开」。
+   *
+   * 短暂置顶再撤销，是绕过前台锁最稳的办法：置顶不需要前台权限，
+   * 窗口真的会跳到最上层；800 毫秒后自动取消，用户不会发现它被置顶过。
+   */
   function showWindow(): void {
+    // 首个实例还在启动流程里（app 未 ready 就收到 second-instance）：
+    // 这时候 new BrowserWindow 会抛异常，而它自己马上就会显示窗口，什么也不用做。
+    if (!app.isReady()) return
     if (!mainWindow || mainWindow.isDestroyed()) {
       createWindow()
       return
     }
     if (mainWindow.isMinimized()) mainWindow.restore()
+    if (!mainWindow.isVisible()) mainWindow.show()
+    mainWindow.setAlwaysOnTop(true)
     mainWindow.show()
     mainWindow.focus()
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setAlwaysOnTop(false)
+    }, 800)
   }
 
   function quitApp(): void {
@@ -350,6 +367,17 @@ if (!gotLock) {
       disposeFetcher()
     } catch {
       /* 已经在退出了，收不掉也不该拦住 */
+    }
+    /*
+     * 扫码拿到的登录态在 cookie 里，而 Chromium 是攒一批才写盘的。
+     * 用户扫完码直接把软件关掉，进程一退，刚拿到的 cookie 就跟着没了，
+     * 下次打开又要扫码——「明明扫过」有一半是这么来的。
+     * 这里主动冲一次盘；不等它写完，退出不能被这个卡住。
+     */
+    try {
+      void session.fromPartition(MP_PARTITION).cookies.flushStore()
+    } catch {
+      /* 分区还没建过，没有可冲的东西 */
     }
   })
 }

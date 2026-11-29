@@ -13,6 +13,7 @@ import type {
   BenchInsightFilter,
   BenchInsightItem,
   BenchInsightPage,
+  BenchPeerRef,
   BenchRecalcResult,
   BenchScorePart
 } from '../../../shared/benchmark'
@@ -233,6 +234,9 @@ function loadRows(db: DatabaseSync, includeArticles = false): RawRow[] {
          left join bench_activity act on act.article_id = a.id
          left join bench_source s on s.id = a.source_id
         where a.body is not null and length(a.body) > 40
+          -- 停用的源不再进榜单。之前这里不看 enabled，用户把跑偏的号停用了，
+          -- 它的稿子照样排在前排，停用按钮等于没用
+          and (s.id is null or s.enabled <> 0)
           ${includeArticles ? '' : 'and act.article_id is not null'}`
   return db.prepare(sql).all() as unknown as RawRow[]
 }
@@ -250,13 +254,19 @@ function daysAgoIso(days: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
-function toItem(
-  r: RawRow,
-  home: string,
-  siblingsOf: (r: RawRow) => BenchInsightItem['siblings'],
-  rank: Map<number, number>,
+/** 一次列表请求里共用的东西，省得每个 toItem 都背五个参数 */
+interface ListCtx {
+  home: string
+  rank: Map<number, number>
   rankTotal: number
-): BenchInsightItem {
+  kindRank: Map<number, { rank: number; total: number }>
+  buckets: Map<number, string>
+  siblingsOf: (r: RawRow) => BenchInsightItem['siblings']
+  peersOf: (r: RawRow) => BenchPeerRef[]
+}
+
+function toItem(r: RawRow, ctx: ListCtx): BenchInsightItem {
+  const kr = ctx.kindRank.get(r.article_id)
   return {
     articleId: r.article_id,
     title: r.title,
@@ -264,7 +274,7 @@ function toItem(
     school: r.school,
     sourceName: r.source_name,
     publishedAt: r.published_at,
-    isHome: !!home && r.school === home,
+    isHome: !!ctx.home && r.school === ctx.home,
     kind: r.kind,
     startAt: r.start_at,
     location: r.location,
@@ -275,13 +285,17 @@ function toItem(
     quality: r.score_quality,
     fit: r.score_fit,
     pct: r.score_pct,
-    rank: rank.get(r.article_id) ?? 0,
-    rankTotal,
+    rank: ctx.rank.get(r.article_id) ?? 0,
+    rankTotal: ctx.rankTotal,
+    bucket: ctx.buckets.get(r.article_id) ?? '其他',
+    kindRank: kr?.rank ?? 0,
+    kindTotal: kr?.total ?? 0,
+    peers: ctx.peersOf(r),
     note: r.score_note || (r.score_total < 0 ? '这篇还没抽取活动字段，可以直接点开读原文' : ''),
     parts: jsonParts(r.score_detail),
     clusterId: r.cluster_id,
     clusterSize: r.cluster_size,
-    siblings: siblingsOf(r)
+    siblings: ctx.siblingsOf(r)
   }
 }
 
@@ -305,6 +319,61 @@ function buildRank(all: RawRow[]): { rank: Map<number, number>; total: number } 
   const map = new Map<number, number>()
   ordered.forEach((r, i) => map.set(r.article_id, i + 1))
   return { rank: map, total: ordered.length }
+}
+
+/**
+ * 归一后的活动类型。
+ *
+ * kind 是模型抽出来的自由文本，常常为空或写成「校园文化活动」这种大帽子；
+ * 标题里反而更常写着「辩论赛」「迎新晚会」。两边合起来认，命中率明显更高。
+ *
+ * 一次算全表、存成 map：一次请求里这几条路径（同类名次、同类更高分、逐条出卡片）
+ * 都要用到同一个值，重复跑十几条正则是纯浪费——1700 篇会多出几十万次匹配。
+ */
+function computeBuckets(all: RawRow[]): Map<number, string> {
+  const out = new Map<number, string>()
+  for (const r of all) out.set(r.article_id, bucketKind(`${r.kind}${r.title}`))
+  return out
+}
+
+/**
+ * 「其他」「未标注类型」是杂物筐，里面从招聘启事到食堂菜单都有。
+ * 拿这个筐做同类对比，等于把不相干的东西排成一列，出来的名次比没有还误导。
+ */
+function comparable(bucket: string): boolean {
+  return bucket !== '其他' && bucket !== '未标注类型'
+}
+
+/**
+ * 同类型名次。
+ *
+ * 为什么非要再加一个参照系：跨类型比分数不成立。一场 3000 人的迎新晚会
+ * 天然比一场二十人的读书会「反响高」，但那不说明读书会办得差。
+ * 用户看到「第 437 名」只会以为这个活动很差，而它在读书会里可能是第一。
+ */
+function buildKindRank(
+  all: RawRow[],
+  buckets: Map<number, string>
+): Map<number, { rank: number; total: number }> {
+  const groups = new Map<string, RawRow[]>()
+  for (const r of all) {
+    if (r.score_total < 0) continue
+    const b = buckets.get(r.article_id) ?? '其他'
+    if (!comparable(b)) continue
+    const list = groups.get(b) ?? []
+    list.push(r)
+    groups.set(b, list)
+  }
+  const out = new Map<number, { rank: number; total: number }>()
+  for (const [, list] of groups) {
+    // 和全库名次用同一套并列规则，否则同一个活动在两个地方显示的名次会打架
+    const ordered = [...list].sort(
+      (a, b) =>
+        b.score_total - a.score_total || b.score_buzz - a.score_buzz || a.article_id - b.article_id
+    )
+    ordered.forEach((r, i) => out.set(r.article_id, { rank: i + 1, total: ordered.length }))
+  }
+  return out
 }
 
 export function listInsights(db: DatabaseSync, filter: BenchInsightFilter): BenchInsightPage {
@@ -331,6 +400,46 @@ export function listInsights(db: DatabaseSync, filter: BenchInsightFilter): Benc
   // 而不是他刚点出来的那 30 条——后者会让人以为「筛一下名次就变了」。
   const { rank, total: rankTotal } = buildRank(all)
 
+  // 类型归一一次算全表：下面同类名次、同类更高分、逐条出卡片都要用同一个值
+  const buckets = computeBuckets(all)
+  const kindRank = buildKindRank(all, buckets)
+
+  /*
+   * 类型清单给筛选下拉用，从全库算而不是从 pool 算——
+   * 用户点了「只看外校」之后，下拉如果只剩三类，他会以为库里就这三类活动。
+   */
+  const bucketCount = new Map<string, number>()
+  for (const r of all) {
+    if (r.score_total < 0) continue
+    const b = buckets.get(r.article_id) ?? '其他'
+    bucketCount.set(b, (bucketCount.get(b) ?? 0) + 1)
+  }
+  const bucketList = [...bucketCount.entries()]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count)
+
+  /*
+   * 学校立不起来的源。实测这一类在真实库里是考研机构号（文都比邻考研心理、
+   * 沪上学习），占掉全库三分之一、榜单前排全是「复试分数线解读」。
+   * 这不是评分算错了，是数据来源跑偏了，得让人看见。
+   */
+  const unnamedSources = (
+    db
+      .prepare(
+        `select coalesce(s.name,'') name, count(*) n
+           from bench_activity act
+           join bench_article a on a.id = act.article_id
+           left join bench_source s on s.id = a.source_id
+          where act.score_total >= 0 and coalesce(s.school,'') = ''
+          group by s.id
+          order by n desc
+          limit 5`
+      )
+      .all() as { name: string; n: number }[]
+  )
+    .filter((x) => x.name)
+    .map((x) => ({ name: x.name, count: Number(x.n) }))
+
   const days = Number(filter.days ?? 0)
   const since = days > 0 ? daysAgoIso(days) : ''
 
@@ -344,6 +453,9 @@ export function listInsights(db: DatabaseSync, filter: BenchInsightFilter): Benc
   }
   if (filter.school) pool = pool.filter((r) => r.school === filter.school)
   if (filter.kind) pool = pool.filter((r) => r.kind.includes(filter.kind as string))
+  if (filter.bucket) {
+    pool = pool.filter((r) => (buckets.get(r.article_id) ?? '其他') === filter.bucket)
+  }
   if (filter.scope === 'home') pool = pool.filter((r) => r.school === home)
   if (filter.scope === 'other') pool = pool.filter((r) => r.school !== home)
 
@@ -355,6 +467,55 @@ export function listInsights(db: DatabaseSync, filter: BenchInsightFilter): Benc
       .slice(0, 8)
       .map((x) => ({ id: x.article_id, title: x.title, publishedAt: x.published_at }))
   }
+
+  /**
+   * 同类里做得更好的几场。
+   *
+   * 这是「对标」唯一能落到具体动作上的地方：不告诉用户「人家 82 分你 61 分」，
+   * 而是让他看见——同样是知识竞赛，人家发了四篇、三个号在推、写了规模。
+   *
+   * 每所学校只取一场：连着三条都来自同一个号，等于把同一个做法看了三遍。
+   * 必须是他校——本校内部比出「人家更好」，对「借鉴」这件事没有用。
+   */
+  const peersOf = (r: RawRow): BenchPeerRef[] => {
+    const b = buckets.get(r.article_id) ?? '其他'
+    // 自己都没归属学校，就谈不上「别人」，也没法说清是跟谁对标
+    if (!comparable(b) || r.score_total < 0 || !r.school) return []
+    const ordered = all
+      .filter(
+        (x) =>
+          x.article_id !== r.article_id &&
+          x.score_total > r.score_total &&
+          // 必须是别的学校。本校内部比出「人家更好」，对「借鉴」这件事没有用
+          !!x.school &&
+          x.school !== r.school &&
+          // 同一场活动的其它推文不算「别人做得更好」，那是它自己的另一篇稿子
+          x.cluster_id !== r.cluster_id &&
+          (buckets.get(x.article_id) ?? '其他') === b
+      )
+      .sort((a, b2) => b2.score_total - a.score_total || b2.score_buzz - a.score_buzz)
+    const out: BenchPeerRef[] = []
+    const seen = new Set<string>()
+    for (const x of ordered) {
+      const key = x.school || x.source_name || String(x.article_id)
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({
+        articleId: x.article_id,
+        title: x.title,
+        url: x.url,
+        school: x.school,
+        total: x.score_total,
+        buzz: x.score_buzz,
+        quality: x.score_quality,
+        note: x.score_note
+      })
+      if (out.length >= 3) break
+    }
+    return out
+  }
+
+  const ctx: ListCtx = { home, rank, rankTotal, kindRank, buckets, siblingsOf, peersOf }
 
   const query = (filter.query ?? '').trim()
   let fallbackNote = ''
@@ -376,10 +537,12 @@ export function listInsights(db: DatabaseSync, filter: BenchInsightFilter): Benc
     if (matched.length) {
       const limited = matched.slice(0, Math.min(MAX_LIMIT, filter.limit ?? DEFAULT_LIMIT))
       return {
-        items: limited.map((x) => ({ ...toItem(x.r, home, siblingsOf, rank, rankTotal), match: x.m })),
+        items: limited.map((x) => ({ ...toItem(x.r, ctx), match: x.m })),
         total: matched.length,
         scored,
-        pending
+        pending,
+        buckets: bucketList,
+        unnamedSources
       }
     }
 
@@ -390,21 +553,37 @@ export function listInsights(db: DatabaseSync, filter: BenchInsightFilter): Benc
      * 而他真正需要的是「那我该看什么」。所以退一步：把这句话归到某个活动类目
      * （竞赛、晚会、志愿…），给这个类目里反响最好的几场，并说明为什么给的是它们。
      */
-    const bucket = bucketKind(query)
+    const fallbackBucket = bucketKind(query)
     const sameKind = pool
-      .filter((r) => bucketKind(`${r.kind}${r.title}`) === bucket)
+      .filter((r) => (buckets.get(r.article_id) ?? '其他') === fallbackBucket)
       .sort((a, b) => b.score_total - a.score_total || b.score_buzz - a.score_buzz)
       .slice(0, Math.min(MAX_LIMIT, filter.limit ?? DEFAULT_LIMIT))
-    if (bucket !== '未标注类型' && bucket !== '其他' && sameKind.length) {
-      fallbackNote = `没找到和「${query}」直接对应的活动，下面是库里${bucket}类里反响最好的 ${sameKind.length} 场——同类活动的办法和宣传节奏仍然可以参考。`
-      return { items: sameKind.map((r) => toItem(r, home, siblingsOf, rank, rankTotal)), total: sameKind.length, scored, pending, fallbackNote }
+    if (comparable(fallbackBucket) && sameKind.length) {
+      fallbackNote = `没找到和「${query}」直接对应的活动，下面是库里${fallbackBucket}类里反响最好的 ${sameKind.length} 场——同类活动的办法和宣传节奏仍然可以参考。`
+      return {
+        items: sameKind.map((r) => toItem(r, ctx)),
+        total: sameKind.length,
+        scored,
+        pending,
+        buckets: bucketList,
+        unnamedSources,
+        fallbackNote
+      }
     }
 
     const top = pool.sort((a, b) => b.score_total - a.score_total).slice(0, 8)
     fallbackNote = top.length
       ? `库里暂时没有和「${query}」相近的活动。下面是整体反响最好的 ${top.length} 场，可以先看看别人怎么把一个活动做出声量。`
       : ''
-    return { items: top.map((r) => toItem(r, home, siblingsOf, rank, rankTotal)), total: top.length, scored, pending, fallbackNote }
+    return {
+      items: top.map((r) => toItem(r, ctx)),
+      total: top.length,
+      scored,
+      pending,
+      buckets: bucketList,
+      unnamedSources,
+      fallbackNote
+    }
   }
 
   // 排序前先复制：pool 可能还是 all 的引用，原地 sort 会打乱后来 siblingsOf 的取数
@@ -433,10 +612,12 @@ export function listInsights(db: DatabaseSync, filter: BenchInsightFilter): Benc
   const limit = Math.min(MAX_LIMIT, Number(filter.limit ?? DEFAULT_LIMIT))
   const slice = pool.slice(offset, offset + limit)
   return {
-    items: slice.map((r) => toItem(r, home, siblingsOf, rank, rankTotal)),
+    items: slice.map((r) => toItem(r, ctx)),
     total: pool.length,
     scored,
-    pending
+    pending,
+    buckets: bucketList,
+    unnamedSources
   }
 }
 

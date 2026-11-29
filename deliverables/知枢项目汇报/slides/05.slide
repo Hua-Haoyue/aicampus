@@ -1,0 +1,47 @@
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: '60px 60px 0 60px' }}>
+    <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1A3358', lineHeight: 1.25 }}>
+        采集分四步，任何一步断了都能从断点接着跑
+    </Text>
+    <Box style={{ height: 1, background: '#D3DBE5', marginTop: 18 }} />
+
+    <Box style={{ flexDirection: 'row', alignItems: 'stretch', gap: 0, marginTop: 38 }}>
+        {[
+            { n: '01', t: '认号', d: '按校名搜出这个学校的主号，核对号名与认证主体，记下 biz', m: '避免把附中、学报、机构号算进来' },
+            { n: '02', t: '取合集', d: '拉这个号的合集清单，按 20 条一页翻到底', m: '免登录；游标用上页末尾，断点可续' },
+            { n: '03', t: '入库去重', d: '按 biz + mid + idx 生成唯一键，重复的直接丢', m: '跨轮、跨机器重复采集都不会重影' },
+            { n: '04', t: '判断抽取', d: '逐篇判断是不是活动，抽类型、时间、组织方式', m: '规则可改，改完只重跑这一步' }
+        ].map((x, i, arr) => (
+            <Box key={x.n} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Box style={{ width: 244, flexDirection: 'column', gap: 10, padding: '20px 20px 22px 20px', background: i === 3 ? '#234B80' : '#EEF2F7', borderRadius: 10 }}>
+                    <Text style={{ fontSize: 13, fontWeight: 'bold', color: i === 3 ? '#82A1C4' : '#4A73A8', letterSpacing: 1 }}>{x.n}</Text>
+                    <Text style={{ fontSize: 24, fontWeight: 'bold', color: i === 3 ? '#FFFFFF' : '#1A3358' }}>{x.t}</Text>
+                    <Text style={{ fontSize: 15, color: i === 3 ? '#D6E0EC' : '#4A4F57', lineHeight: 1.5 }}>{x.d}</Text>
+                    <Text style={{ fontSize: 13, color: i === 3 ? '#82A1C4' : '#666666', lineHeight: 1.45 }}>{x.m}</Text>
+                </Box>
+                {i < arr.length - 1 ? (
+                    <Text style={{ fontSize: 22, color: '#82A1C4', padding: '0 7px' }}>→</Text>
+                ) : null}
+            </Box>
+        ))}
+    </Box>
+
+    <Box style={{ flexDirection: 'row', gap: 24, marginTop: 32 }}>
+        <Box style={{ flex: 1, padding: '18px 22px', background: '#F4F4F4', borderRadius: 8 }}>
+            <Text style={{ fontSize: 16, color: '#26282E', lineHeight: 1.6 }}>
+                <span style={{ fontWeight: 'bold', color: '#234B80' }}>慢一点但稳：</span>
+                每页之间隔 1.2 秒，被限流就停、留断点，不硬顶。
+            </Text>
+        </Box>
+        <Box style={{ flex: 1, padding: '18px 22px', background: '#F4F4F4', borderRadius: 8 }}>
+            <Text style={{ fontSize: 16, color: '#26282E', lineHeight: 1.6 }}>
+                <span style={{ fontWeight: 'bold', color: '#234B80' }}>换机器不用重来：</span>
+                进度存在本地库里，换个网络、换台电脑接着采。
+            </Text>
+        </Box>
+    </Box>
+
+    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 24 }}>
+        <Text style={{ fontSize: 14, color: '#666666' }}>当前待采合集 141 本，已入库合集 469 本</Text>
+        <Text style={{ fontSize: 14, color: '#666666' }}>05</Text>
+    </Box>
+</Slide>

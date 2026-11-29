@@ -207,5 +207,27 @@ export const benchmarkMigrations: BenchMigration[] = [
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       )`
     ]
+  },
+  {
+    /*
+     * 后台导出的断点。
+     *
+     * 为什么必须存这个：appmsg 接口按「条数」限流——实测别人的结论是
+     * 一次性取到 600 条左右就容易吃 200013，1100 条基本必撞，冷却 1~2 小时。
+     * 也就是说一个号上千篇的号，一天的额度装不下。
+     *
+     * 没有断点的话，第二天再点导出会从 begin=0 重来，把额度又花在同一批
+     * 前 600 条上——库里去重后新入队 0 篇，人看到的是「跑了一轮什么都没变」，
+     * 而且永远走不到第 600 条以后。存住 begin 才能一天往前推一截。
+     *
+     * mp_fakeid 也存下来：搜号那一步虽然不吃 appmsg 的额度，但每轮 75 次
+     * 搜索也要花时间，有就直接跳过。
+     */
+    version: 35,
+    name: 'benchmark-mp-cursor',
+    up: [
+      'ALTER TABLE bench_source ADD COLUMN mp_begin INTEGER NOT NULL DEFAULT 0',
+      "ALTER TABLE bench_source ADD COLUMN mp_fakeid TEXT NOT NULL DEFAULT ''"
+    ]
   }
 ]

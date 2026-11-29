@@ -393,12 +393,32 @@ export class BenchmarkService {
    * 一篇都没有的那几个号，而不是复旦那十几个已经采满的。排序在这里做，
    * 比让界面去排更可靠——界面拿到的是分好组的列表，再排就丢了这层意思。
    */
-  mpExportTargets(): { school: string; name: string }[] {
+  mpExportTargets(): { id: number; school: string; name: string; begin: number; fakeid: string }[] {
     return dao
       .listSources(this.db)
       .filter((s) => s.name.trim())
       .sort((a, b) => a.articleCount - b.articleCount || a.name.localeCompare(b.name))
-      .map((s) => ({ school: s.school || '', name: s.name }))
+      .map((s) => {
+        const cur = dao.getMpCursor(this.db, s.id)
+        return {
+          id: s.id,
+          school: s.school || '',
+          name: s.name,
+          begin: cur.begin,
+          fakeid: cur.fakeid
+        }
+      })
+  }
+
+  /**
+   * 记下某个号采到哪儿了。
+   *
+   * -1 是哨兵：这个号的历史已经采完，下一轮别再碰它——配额要留给还没铺完的号。
+   * 所以这里不能拒绝负数。
+   */
+  setMpCursor(sourceId: number, begin: number, fakeid?: string): void {
+    if (!Number.isFinite(begin)) return
+    dao.setMpCursor(this.db, sourceId, Math.floor(begin), fakeid)
   }
 
   /**

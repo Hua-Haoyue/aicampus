@@ -1,0 +1,67 @@
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: '60px 60px 0 60px' }}>
+    <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1A3358', lineHeight: 1.25 }}>
+        同类活动放在一条轴上比，才知道自己缺哪一环
+    </Text>
+    <Box style={{ height: 1, background: '#D3DBE5', marginTop: 18 }} />
+
+    <Box style={{ flexDirection: 'row', gap: 40, marginTop: 30 }}>
+        <Box style={{ width: 430, flexDirection: 'column' }}>
+            <Text style={{ fontSize: 15, color: '#666666' }}>迎新类活动 · 全库 74 场</Text>
+            <Text style={{ fontSize: 46, fontWeight: 'bold', color: '#1A3358', marginTop: 8 }}>
+                3<span style={{ fontSize: 20, color: '#666666', fontWeight: 'normal' }}> / 74</span>
+            </Text>
+            <Text style={{ fontSize: 15, color: '#4A4F57', marginTop: 6, lineHeight: 1.55 }}>
+                本校这场排在同类第 3，差的是"报名入口"和"往年回顾"两块。
+            </Text>
+
+            <Box style={{ marginTop: 26, flexDirection: 'column', gap: 8 }}>
+                <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    {Array.from({ length: 30 }).map((_, i) => (
+                        <Box key={i} style={{ width: 3, height: i < 26 ? 30 : 18, background: i < 3 ? '#1A3358' : '#C8D2DF', borderRadius: 2 }} />
+                    ))}
+                </Box>
+                <Box style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: 13, color: '#666666' }}>完整度高</Text>
+                    <Text style={{ fontSize: 13, color: '#666666' }}>偏低</Text>
+                </Box>
+            </Box>
+
+            <Text style={{ fontSize: 13, color: '#666666', marginTop: 14, lineHeight: 1.5 }}>
+                刻度按抽取字段的完整程度排序，一格代表一场；只用于内部参考，不对外比较学校优劣。
+            </Text>
+        </Box>
+
+        <Box style={{ width: 1, background: '#D3DBE5' }} />
+
+        <Box style={{ width: 640, flexDirection: 'column', gap: 14 }}>
+            <Text style={{ fontSize: 15, color: '#666666' }}>同类里做得更完整的几场</Text>
+            {[
+                { sch: '沪上某高校 A', t: '新生开学典礼 + 校园开放日', d: '议程、直播入口、往年回顾一并给出，报名走小程序，一条推文说完' },
+                { sch: '沪上某高校 B', t: '迎新晚会', d: '节目单一周前放出，配抢票入口和交通指引，结束后当天发回顾' },
+                { sch: '沪上某高校 C', t: '新生入学教育周', d: '按天排成时间表，每天一条推文，末尾固定挂"常见问题"链接' }
+            ].map((x) => (
+                <Box key={x.sch} style={{ flexDirection: 'column', gap: 6, padding: '14px 18px', background: '#F4F4F4', borderRadius: 10 }}>
+                    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                        <Text style={{ fontSize: 13, color: '#234B80', background: '#EEF2F7', padding: '3px 10px', borderRadius: 10 }}>{x.sch}</Text>
+                        <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#26282E' }}>{x.t}</Text>
+                    </Box>
+                    <Text style={{ fontSize: 15, color: '#4A4F57', lineHeight: 1.55 }}>{x.d}</Text>
+                </Box>
+            ))}
+            <Text style={{ fontSize: 13, color: '#666666' }}>
+                每条都可点回原文；只取公开推文，注明出处。
+            </Text>
+        </Box>
+    </Box>
+
+    <Box style={{ marginTop: 28, padding: '16px 22px', background: '#1A3358', borderRadius: 8 }}>
+        <Text style={{ fontSize: 19, color: '#FFFFFF' }}>
+            "别的学校怎么做"从一句感慨，变成三行能抄的做法 —— 这才是对标的价值。
+        </Text>
+    </Box>
+
+    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 }}>
+        <Text style={{ fontSize: 14, color: '#666666' }}>口径：同类 = 同一活动类型；场次按本库已抽取记录统计</Text>
+        <Text style={{ fontSize: 14, color: '#666666' }}>07</Text>
+    </Box>
+</Slide>

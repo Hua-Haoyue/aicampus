@@ -9,8 +9,11 @@
  * 这套东西的边界必须写在界面上：
  * - 一个出口 IP 大约能连查七八次，之后百度会 302 到图形验证码
  *   （wappass.baidu.com/static/captcha/tuxing_v2.html），整站静默返回空结果；
- * - 搜到的是「这个号被搜索引擎收录过的文章」，不是「它的全部文章」，
- *   一个号通常只有十条上下，翻页拿不到更多——想要全量只能走后台导出；
+ * - 搜到的是「这个号被搜索引擎收录过的文章」，不是「它的全部文章」；
+ *   早先以为一页十条就是上限，实测翻页照样有货（四页能到三十条上下、
+ *   同号命中率约八成），所以现在每个号会往下翻几页——但翻页烧配额，
+ *   一旦撞到验证码就先缩回一页；
+ * - 想要「每一篇」还是只能走后台导出，搜索这条路的天花板是「被收录的那些」；
  * - 账号名是猜的，猜错就一条也搜不到，这不是故障。
  *
  * 所以这里的策略是：慢、少、可中断。宁可一次只查五六个账号，
@@ -57,6 +60,19 @@ const GAP_MAX_MS = 6500
 const BLOCK_BREAKER = 2
 
 /**
+ * 每个号往下翻几页。
+ *
+ * 之前这个文件写着「翻页拿不到更多」，那是错的：拿「同济大学法学院」实测，
+ * 百度移动端 pn=0/10/20/30 各回 10 条，累计 40 条不重复，其中 31 条是同号。
+ * 只翻第一页等于把八成文章留在了那里没捡。
+ *
+ * 代价是配额：一页一次请求，五六个号就是十几二十次，很容易撞验证码。
+ * 所以这一轮只要被拦过一次，后面的号立刻缩回一页。
+ */
+const PAGES_PER_ACCOUNT = 3
+const PAGE_STEP = 10
+
+/**
  * 验证页的三种样子，都要认：
  * - 被 302 到 wappass（最硬的证据，优先看最终 URL）
  * - 标题「百度安全验证」
@@ -89,53 +105,123 @@ function cleanUrl(raw: string): string {
     .replace(/["'<>\s\\].*$/, '')
 }
 
-async function searchAccount(
-  account: string
-): Promise<{ links: string[]; blocked: boolean; error: string; reason: string }> {
+/**
+ * 链接属于哪个号。__biz 在地址里是 URL 编码过的（`%3D%3D` 就是 `==`），
+ * 不解码的话同一个号会被当成两个。
+ */
+function bizOfUrl(u: string): string {
+  const m = /[?&]__biz=([^&#]+)/.exec(u)
+  if (!m) return ''
+  try {
+    return decodeURIComponent(m[1])
+  } catch {
+    return m[1]
+  }
+}
+
+interface SearchHits {
+  links: string[]
+  blocked: boolean
+  error: string
+  reason: string
+  /** 实际打了几次请求，界面上「搜了几次」要按这个算，不然翻页等于白翻 */
+  requests: number
+}
+
+/**
+ * 搜一个号，顺带往下翻几页。
+ *
+ * 只在第一页认「主号」：结果里出现两次以上的 __biz 才算这个号自己的。
+ * 翻到第三页时百度开始掺别校的同名栏目，不过滤就等着库里多出一堆
+ * 「XX 大学法学院」的稿子挂在同济名下——用户点开就发现不对。
+ */
+async function searchAccount(account: string, pages = PAGES_PER_ACCOUNT): Promise<SearchHits> {
   // 账号名必须加引号做短语匹配。
   // 不加引号时「上海科技大学学生会」会被拆成三个词去配，
   // 返回的全是别校的「学生会」稿子——实测 25 篇里只有 4 篇是上科大的。
   // 加了引号，返回的就都是这个号自己的文章，条数少但一条是一条。
   const word = `site:mp.weixin.qq.com "${account}"`
-  const url = `https://m.baidu.com/s?word=${encodeURIComponent(word)}`
-  let html = ''
-  let finalUrl = ''
-  try {
-    const res = await fetch(url, {
-      headers: {
-        'User-Agent': MOBILE_UA,
-        Accept: 'text/html,application/xhtml+xml',
-        'Accept-Language': 'zh-CN,zh;q=0.9'
+  const seen = new Set<string>()
+  /** 空集合 = 不过滤（第一页自己就是散的，说明这次搜索本来就不准） */
+  let keepBiz = new Set<string>()
+  let requests = 0
+
+  for (let page = 0; page < Math.max(1, pages); page++) {
+    if (page > 0) await sleep(GAP_MIN_MS + Math.random() * (GAP_MAX_MS - GAP_MIN_MS))
+    const url =
+      `https://m.baidu.com/s?word=${encodeURIComponent(word)}` + (page ? `&pn=${page * PAGE_STEP}` : '')
+    let html = ''
+    try {
+      const res = await fetch(url, {
+        headers: {
+          'User-Agent': MOBILE_UA,
+          Accept: 'text/html,application/xhtml+xml',
+          'Accept-Language': 'zh-CN,zh;q=0.9'
+        }
+      })
+      requests += 1
+      // 被拦截时不会报错，只会把人 302 到验证页。最终 URL 是这里最可信的信号，
+      // 因为结果页自己的脚本里也带着 wappass 的域名，在正文里找不到区分度。
+      const finalUrl = res.url || url
+      if (!res.ok) {
+        return { links: [...seen], blocked: false, error: `搜索返回 ${res.status}`, reason: '', requests }
       }
-    })
-    // 被拦截时不会报错，只会把人 302 到验证页。最终 URL 是这里最可信的信号，
-    // 因为结果页自己的脚本里也带着 wappass 的域名，在正文里找不到区分度。
-    finalUrl = res.url || url
-    if (!res.ok) return { links: [], blocked: false, error: `搜索返回 ${res.status}`, reason: '' }
-    if (/wappass\.baidu\.com|\/captcha\/|tuxing/i.test(finalUrl)) {
-      // 把正文读掉再返回，别让连接悬着
-      await res.text().catch(() => '')
-      return { links: [], blocked: true, error: '', reason: '被重定向到百度验证页' }
+      if (/wappass\.baidu\.com|\/captcha\/|tuxing/i.test(finalUrl)) {
+        // 把正文读掉再返回，别让连接悬着
+        await res.text().catch(() => '')
+        return { links: [...seen], blocked: true, error: '', reason: '被重定向到百度验证页', requests }
+      }
+      html = await res.text()
+    } catch (error) {
+      return {
+        links: [...seen],
+        blocked: false,
+        error: (error as Error).message.slice(0, 80),
+        reason: '',
+        requests
+      }
     }
-    html = await res.text()
-  } catch (error) {
-    return { links: [], blocked: false, error: (error as Error).message.slice(0, 80), reason: '' }
+
+    const raw = [...html.matchAll(/https?:\/\/mp\.weixin\.qq\.com\/s\?[^"' <>\\]*/g)].map((m) =>
+      cleanUrl(m[0])
+    )
+    const links = [...new Set(raw)].filter((u) => !!articleUrlKey(u))
+
+    // 一条链接都没有时的两种可能：真的没收录，或者页面被换成了拦截页。
+    // 正文里有验证码字样、或短得不像结果页，都算后者——宁可误判成被拦
+    // （等一会儿再试），也不要误判成「号名不对」（用户会去改一个本来正确的名字）。
+    if (links.length === 0 && seen.size === 0) {
+      if (BLOCK_MARK.test(html)) {
+        return { links: [], blocked: true, error: '', reason: '页面是验证码', requests }
+      }
+      if (html.length < SHORT_PAGE_BYTES) {
+        return { links: [], blocked: true, error: '', reason: `返回页只有 ${html.length} 字节`, requests }
+      }
+    }
+
+    if (page === 0) {
+      const count = new Map<string, number>()
+      for (const l of links) {
+        const b = bizOfUrl(l)
+        if (b) count.set(b, (count.get(b) ?? 0) + 1)
+      }
+      const main = [...count.entries()].filter(([, n]) => n >= 2)
+      // 主号超过三个，说明这词儿本身就散（比如只写了校名），别硬筛
+      if (main.length > 0 && main.length <= 3) keepBiz = new Set(main.map(([b]) => b))
+    }
+
+    let fresh = 0
+    for (const l of links) {
+      if (keepBiz.size > 0 && !keepBiz.has(bizOfUrl(l))) continue
+      if (seen.has(l)) continue
+      seen.add(l)
+      fresh += 1
+    }
+    // 翻到某一页一条新的都没有，后面只会更少，不必再烧配额
+    if (page > 0 && fresh === 0) break
   }
 
-  const raw = [...html.matchAll(/https?:\/\/mp\.weixin\.qq\.com\/s\?[^"' <>\\]*/g)].map((m) =>
-    cleanUrl(m[0])
-  )
-  const links = [...new Set(raw)].filter((u) => !!articleUrlKey(u))
-  // 一条链接都没有时的两种可能：真的没收录，或者页面被换成了拦截页。
-  // 正文里有验证码字样、或短得不像结果页，都算后者——宁可误判成被拦
-  // （等一会儿再试），也不要误判成「号名不对」（用户会去改一个本来正确的名字）。
-  if (links.length === 0) {
-    if (BLOCK_MARK.test(html)) return { links, blocked: true, error: '', reason: '页面是验证码' }
-    if (html.length < SHORT_PAGE_BYTES) {
-      return { links, blocked: true, error: '', reason: `返回页只有 ${html.length} 字节` }
-    }
-  }
-  return { links, blocked: false, error: '', reason: '' }
+  return { links: [...seen], blocked: false, error: '', reason: '', requests }
 }
 
 /**
@@ -190,8 +276,11 @@ export async function discoverSchool(
       note: '正在搜索'
     })
 
-    const result = await searchAccount(account)
-    requests += 1
+    // 这一轮已经被拦过就不要继续翻页了：剩下的配额留着把别的号搜一遍，
+    // 比在一个号上多啃两条更有用。
+    const pages = blockedCount > 0 ? 1 : PAGES_PER_ACCOUNT
+    const result = await searchAccount(account, pages)
+    requests += result.requests
 
     if (result.blocked) {
       blockedStreak += 1
@@ -218,15 +307,9 @@ export async function discoverSchool(
     }
     blockedStreak = 0
 
-    if (result.error) {
-      markProspect(db, school, account, { status: 'empty', hitCount: 0, note: result.error })
-    } else if (result.links.length === 0) {
-      markProspect(db, school, account, {
-        status: 'empty',
-        hitCount: 0,
-        note: '没搜到文章，可能这个号不叫这个名字'
-      })
-    } else {
+    // 顺序很重要：先看拿到没拿到，再看有没有报错。
+    // 翻页时第三页超时不该把前两页已经到手的东西一起扔掉。
+    if (result.links.length > 0) {
       accountsHit += 1
       let fresh = 0
       for (const url of result.links) {
@@ -245,13 +328,23 @@ export async function discoverSchool(
         hitCount: result.links.length,
         note: fresh ? `新入队 ${fresh} 篇` : '都已在本库中'
       })
+    } else if (result.error) {
+      markProspect(db, school, account, { status: 'empty', hitCount: 0, note: result.error })
+    } else {
+      markProspect(db, school, account, {
+        status: 'empty',
+        hitCount: 0,
+        note: '没搜到文章，可能这个号不叫这个名字'
+      })
     }
 
     input.onProgress?.({
       current: index + 1,
       total: accounts.length,
       account,
-      note: result.links.length ? `拿到 ${result.links.length} 条链接` : '这个号没搜到'
+      note: result.links.length
+        ? `拿到 ${result.links.length} 条链接（${result.requests} 次搜索）`
+        : '这个号没搜到'
     })
 
     if (index < accounts.length - 1) await sleep(GAP_MIN_MS + Math.random() * (GAP_MAX_MS - GAP_MIN_MS))

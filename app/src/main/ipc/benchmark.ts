@@ -25,18 +25,25 @@ export interface BenchIpcMainLike {
 export interface BenchFilePicker {
   pickTextFile?: () => Promise<{ path: string; text: string } | null>
   /**
+   * 排错用的落盘日志。由宿主注入（和 electron 的 startup.log 同一个文件），
+   * 这里不 import electron，才能保持这段逻辑可脱离 Electron 单测。
+   */
+  log?: (message: string) => void
+  /**
    * 公众号后台全量导出。由宿主注入，因为「开窗口等扫码」只有主进程能做，
    * 而这段注册逻辑要能脱离 Electron 单测。
    */
   mp?: {
-    isLogged: () => boolean
+    /** 会顺手试着复活上次的登录态（cookie 还在就自动续上），所以是异步的 */
+    isLogged: () => Promise<boolean>
     login: () => Promise<{ ok: boolean; message: string }>
     exportOne: (
       school: string,
       name: string,
-      onProgress: (note: string) => void
-    ) => Promise<
-      {
+      onProgress: (note: string) => void,
+      opts: { begin: number; fakeid: string; limit: number }
+    ) => Promise<{
+      rows: {
         urlKey: string
         url: string
         title: string
@@ -44,7 +51,11 @@ export interface BenchFilePicker {
         school: string
         account: string
       }[]
-    >
+      nextBegin: number
+      done: boolean
+      fakeid: string
+      consumed: number
+    }>
   }
 }
 
@@ -348,7 +359,9 @@ export function registerBenchIpc(
   // homepage 参数错误、搜索引擎对公众号收录归零）。后台「超链接→选其他公众号」
   // 是官方功能，能列出任意号的完整历史。需要扫码，但只在我们这边扫一次。
 
-  ipcMain.handle(BENCH_IPC.benchMpStatus, () => ({ logged: !!deps.mp?.isLogged() }))
+  ipcMain.handle(BENCH_IPC.benchMpStatus, async () => ({
+    logged: deps.mp ? await deps.mp.isLogged() : false
+  }))
 
   ipcMain.handle(BENCH_IPC.benchMpLogin, async (event: unknown) => {
     if (!deps.mp) return { ok: false, message: '这个环境打不开登录窗口' }
@@ -361,31 +374,88 @@ export function registerBenchIpc(
 
   ipcMain.handle(BENCH_IPC.benchMpExport, async (event: unknown, options: unknown) => {
     const empty = { accounts: 0, missed: 0, articles: 0, added: 0 }
+    const log = deps.log ?? ((): void => undefined)
     if (!deps.mp) return { ...empty, message: '这个环境打不开登录窗口' }
-    if (!deps.mp.isLogged()) return { ...empty, message: '还没登录公众号，先点「登录公众号」' }
+    if (!(await deps.mp.isLogged())) {
+      log('导出中止：还没有登录公众号')
+      return { ...empty, message: '还没登录公众号，先点「全量导出」扫一次码' }
+    }
 
     const raw = (options ?? {}) as Record<string, unknown>
-    let targets = Array.isArray(raw.accounts)
+    /*
+     * 每个目标带上「上次采到第几条」（begin）和「这个号的后台 fakeid」。
+     *
+     * begin 是这次改动的核心：appmsg 接口按条数限流（约 600 条触发、1100 条
+     * 必撞，冷却 1~2 小时），上千篇的号一天采不完。没有断点的话，第二天再点
+     * 又从 0 开始，额度全烧在同一批前几百条上，永远走不到后面。
+     */
+    type Target = { school: string; name: string; sourceId?: number; begin: number; fakeid: string }
+    let targets: Target[] = Array.isArray(raw.accounts)
       ? (raw.accounts as { school?: unknown; name?: unknown }[])
-          .map((x) => ({ school: String(x?.school ?? ''), name: String(x?.name ?? '').trim() }))
+          .map((x) => ({
+            school: String(x?.school ?? ''),
+            name: String(x?.name ?? '').trim(),
+            begin: 0,
+            fakeid: ''
+          }))
           .filter((x) => x.name)
       : []
-    if (!targets.length) targets = service.mpExportTargets()
-    if (!targets.length) return { ...empty, message: '库里还没有登记任何公众号' }
+    if (!targets.length) {
+      targets = service.mpExportTargets().map((t) => ({
+        school: t.school,
+        name: t.name,
+        sourceId: t.id,
+        begin: t.begin,
+        fakeid: t.fakeid
+      }))
+    }
+    if (!targets.length) {
+      log('导出中止：库里没有登记任何公众号')
+      return { ...empty, message: '库里还没有登记任何公众号' }
+    }
 
     const total = targets.length
+    log(`导出开始：共 ${total} 个号`)
     const send = progressTo(event, '公众号导出')
     let accounts = 0
     let missed = 0
     let articles = 0
     let added = 0
+    /** 连着几个号一篇都没拿到。到 3 就停，别让用户守着 75 个空结果 */
+    let failsInRow = 0
+    /**
+     * 这一轮向微信要了多少条。
+     *
+     * appmsg 的限流是按条数滚动的：600 条左右开始回 200013，1100 条基本必撞，
+     * 之后要等 1~2 小时。所以必须自己设预算，跑满就收手——否则一个复旦就能
+     * 把当天额度吃干净，剩下七十多个号一篇也拿不到，而且还要等两小时。
+     */
+    let used = 0
+    /** 之前几轮已经采完、这轮直接跳过的号 */
+    let doneBefore = 0
+    /** 是不是因为额度用满才停的。要交代清楚，否则人以为跑完了 */
+    let budgetOut = false
+    const DAILY_BUDGET = 500
+    const PER_ACCOUNT_CAP = 300
     for (const [i, t] of targets.entries()) {
       const label = `${t.school} ${t.name}`.trim()
-      send({ current: i + 1, total, account: label, note: '正在搜这个号' })
-      let rows
+      // begin 为 -1：上一轮已经采到底了，这一轮别再花配额
+      if (t.begin < 0) {
+        doneBefore += 1
+        continue
+      }
+      const left = DAILY_BUDGET - used
+      if (left <= 0) {
+        budgetOut = true
+        log(`本轮已向微信取 ${used} 条，用满今天的额度，先停下（等 1~2 小时再点一次）`)
+        break
+      }
+      send({ current: i + 1, total, account: label, note: '正在取这个号' })
+      let got
       try {
-        rows = await deps.mp.exportOne(t.school, t.name, (note) =>
-          send({ current: i + 1, total, account: label, note })
+        got = await deps.mp.exportOne(t.school, t.name, (note) =>
+          send({ current: i + 1, total, account: label, note }),
+          { begin: t.begin, fakeid: t.fakeid, limit: Math.min(PER_ACCOUNT_CAP, left) }
         )
       } catch (error) {
         /*
@@ -399,6 +469,7 @@ export function registerBenchIpc(
          */
         const authErr = error instanceof Error && error.name === 'MpAuthError'
         if (authErr) {
+          log(`第 ${i + 1}/${total} 个（${label}）登录失效，整轮停：${(error as Error).message}`)
           return {
             accounts,
             missed,
@@ -410,23 +481,120 @@ export function registerBenchIpc(
               `已经入队 ${added} 篇。重新点「登录公众号」扫一次码，会接着往下导。`
           }
         }
+        /*
+         * 单接口被拒：搜号还能用，列文章被挡。
+         *
+         * 这不是登录掉了——昨晚第 2 个号就是这么停的，人刚扫完码 4 秒，
+         * 让他重扫只会再撞一次。跳过这个号继续，只有连着几个都这样才停。
+         */
+        const denied = error instanceof Error && error.name === 'MpApiDenied'
+        const deniedRet = denied ? Number((error as { ret?: unknown }).ret ?? 0) : 0
         missed += 1
+        failsInRow += 1
+        log(
+          `第 ${i + 1}/${total} 个（${label}）${denied ? '能搜号但列不出文章' : '出错'}：` +
+            (error as Error).message.slice(0, 140)
+        )
+        /*
+         * 200013 是微信的 freq control，不是这个号的问题。
+         *
+         * 这时候立刻停，一轮都别再敲：限流窗口是滚动的，每多敲一次就往后推一次，
+         * 原本等半小时能好的事会变成等半天。而且登录态是好的——留着重试即可，
+         * 不用重新扫码。
+         */
+        if (deniedRet === 200013) {
+          log('后台限流（freq control），停止本轮，等冷却')
+          return {
+            accounts,
+            missed,
+            articles,
+            added,
+            message:
+              `跑到第 ${i + 1}/${total} 个号（${label}）时微信开始限流（freq control）。` +
+              `已经入队 ${added} 篇。登录态还在，不用重新扫码——` +
+              '隔 30 分钟到 2 小时再点一次「全量导出」，会接着往下导。'
+          }
+        }
+        if (denied && failsInRow >= 3) {
+          log('连续三个号都「能搜不能列」，判定这个号没有列文章权限，提前结束')
+          return {
+            accounts,
+            missed,
+            articles,
+            added,
+            message:
+              `连着 ${failsInRow} 个号都能搜到、却列不出文章。` +
+              '这个扫码用的号没有「列别的号文章」的权限——' +
+              '换一个平时真的在发文、后台能打开「超链接 → 选择其他公众号」的号再扫一次。' +
+              `（详情：%APPDATA%\\ZhiShu\\startup.log）`
+          }
+        }
+        if (failsInRow >= 3) {
+          log('连续三个号出错，提前结束')
+          return {
+            accounts,
+            missed,
+            articles,
+            added,
+            message:
+              `连着 ${failsInRow} 个号都报错，先停下了。详情写在日志里` +
+              `（%APPDATA%\\ZhiShu\\startup.log）。`
+          }
+        }
         continue
       }
+      // 不管采到没有，先记断点：采完的标 -1，没采完的记住停在哪
+      used += got.consumed
+      if (t.sourceId) {
+        service.setMpCursor(t.sourceId, got.done ? -1 : got.nextBegin, got.fakeid)
+      }
+      const rows = got.rows
       if (!rows.length) {
         missed += 1
+        failsInRow += 1
+        log(`第 ${i + 1}/${total} 个（${label}）一篇也没拿到`)
+        if (failsInRow >= 3) {
+          log('连续三个号都是空的，判定通道不通，提前结束')
+          return {
+            accounts,
+            missed,
+            articles,
+            added,
+            message:
+              `连着 ${failsInRow} 个号都没拿到文章，多半是登录态或后台接口不对，先停下了。` +
+              `详情写在日志里（%APPDATA%\\ZhiShu\\startup.log）。`
+          }
+        }
         continue
       }
+      failsInRow = 0
       accounts += 1
       articles += rows.length
       // 一个号的几千条一次性入库：逐条自动提交会让 SQLite 每条都 fsync 一次
-      added += service.importExported(rows)
+      const fresh = service.importExported(rows)
+      added += fresh
+      log(
+        `第 ${i + 1}/${total} 个（${label}）拿到 ${rows.length} 篇` +
+          `（本轮取 ${got.consumed} 条，${got.done ? '已到底' : '未完'}），新入队 ${fresh} 篇`
+      )
       send({ current: i + 1, total, account: label, note: `已入队 ${added} 篇` })
     }
 
     const parts = [`导了 ${accounts} 个号，拿到 ${articles} 篇文章`]
     parts.push(added ? `新入队 ${added} 篇，点「跑完队列」采正文` : '这些文章库里都已经有了')
     if (missed) parts.push(`${missed} 个号没搜到`)
+    if (used) parts.push(`本轮向微信取了 ${used} 条`)
+    if (doneBefore) parts.push(`${doneBefore} 个号之前已采完`)
+    /*
+     * 额度用满要单独说。
+     *
+     * 微信这个接口是按条数限流的（600 条左右开始拦），所以「没采完」是常态，
+     * 不是出错。不交代清楚，人会以为全部跑完了、或者以为软件坏了。
+     */
+    if (budgetOut) {
+      parts.push('今天的额度用完了，隔 1~2 小时再点一次「全量导出」，会接着往下采')
+    }
+    log(`导出结束：${parts.join('；')}`)
     return { accounts, missed, articles, added, message: parts.join('；') }
   })
 }

@@ -146,6 +146,41 @@
   padding: 9px 12px;
 }
 
+/* 数据来源跑偏的提示：用暖色，但不要做成红色警告——它不是错误，是数据没洗干净 */
+
+.insp-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #8a5a10;
+  background: rgb(250 173 20 / 9%);
+  border: 1px solid rgb(250 173 20 / 32%);
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+
+.insp-warn span {
+  flex: 1 1 auto;
+}
+
+.insp-warn-x {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1.6;
+  padding: 0 2px;
+}
+
+.insp-warn-x:hover {
+  opacity: 1;
+}
+
 /* ---------- 卡片 ---------- */
 
 .insp-list {
@@ -182,7 +217,8 @@
 /* 分数徽章 */
 
 .insp-score {
-  flex: 0 0 58px;
+  /* 66 而不是 58：副标题从「前 12%」换成了「同类 12/88」，窄了会折成两行 */
+  flex: 0 0 66px;
   text-align: center;
   border-radius: 10px;
   padding: 7px 4px;
@@ -464,7 +500,7 @@
   }
 
   .insp-score {
-    flex-basis: 50px;
+    flex-basis: 58px;
   }
 
   .insp-bars {
@@ -480,4 +516,88 @@
   display: flex;
   justify-content: center;
   padding: 10px 0 4px;
+}
+
+/* 类型筛选：宽度钉死，免得换选项时整条工具栏跟着抖 */
+
+.insp-bucket {
+  width: 150px;
+  flex: 0 0 150px;
+}
+
+.insp-block-sub {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+
+/* 同类里做得更好的那几场：整行可点，「学校 + 分数 + 凭什么」一眼看完 */
+
+.insp-peer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+  font: inherit;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.insp-peer:hover {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.insp-peer-score {
+  flex: 0 0 auto;
+  min-width: 30px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.insp-peer-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.insp-peer-title {
+  font-size: 12.5px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insp-peer-note {
+  font-size: 11.5px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insp-peer-note b {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.insp-peer-arrow {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--text-3);
 }

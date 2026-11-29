@@ -1,0 +1,72 @@
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: '60px 60px 0 60px' }}>
+    <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1A3358', lineHeight: 1.25 }}>
+        下一步三件事：补号、把准确率做实、接进日常
+    </Text>
+    <Box style={{ height: 1, background: '#D3DBE5', marginTop: 18 }} />
+
+    <Box style={{ flexDirection: 'row', gap: 24, marginTop: 30 }}>
+        {[
+            {
+                p: '第一阶段',
+                t: '2026-12',
+                h: '补齐 13 所弱校的主号',
+                b: ['按校名逐个认出官方号', '有合集的接着采，没有的退回搜索', '目标：每校从个位数到数十篇']
+            },
+            {
+                p: '第二阶段',
+                t: '2027-01',
+                h: '抽取准确率做实',
+                b: ['抽样人工核对 200 篇', '错判、漏抽进纠正表', '纠正结果反过来收紧规则']
+            },
+            {
+                p: '第三阶段',
+                t: '2027 春',
+                h: '接进真实业务周期',
+                b: ['迎新、毕业季两轮实战', '记录使用人数与出稿时长', '与人工耗时做对照']
+            }
+        ].map((x, i) => (
+            <Box key={x.p} style={{ flex: 1, flexDirection: 'column', gap: 10 }}>
+                <Box style={{ flexDirection: 'column', gap: 8, padding: '18px 18px 20px 18px', background: i === 0 ? '#234B80' : '#EEF2F7', borderRadius: 10 }}>
+                    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={{ fontSize: 13, color: i === 0 ? '#82A1C4' : '#4A73A8', letterSpacing: 1 }}>{x.p}</Text>
+                        <Text style={{ fontSize: 13, color: i === 0 ? '#82A1C4' : '#666666' }}>{x.t}</Text>
+                    </Box>
+                    <Text style={{ fontSize: 21, fontWeight: 'bold', color: i === 0 ? '#FFFFFF' : '#1A3358', lineHeight: 1.3 }}>{x.h}</Text>
+                    <Box style={{ flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                        {x.b.map((line) => (
+                            <Text key={line} style={{ fontSize: 14, color: i === 0 ? '#D6E0EC' : '#4A4F57', lineHeight: 1.5 }}>
+                                · {line}
+                            </Text>
+                        ))}
+                    </Box>
+                </Box>
+                <Box style={{ flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                    <Box style={{ width: 10, height: 10, borderRadius: 5, background: '#234B80' }} />
+                    <Box style={{ width: 1, height: 26, background: '#D3DBE5' }} />
+                </Box>
+            </Box>
+        ))}
+    </Box>
+
+    <Box style={{ height: 1, background: '#D3DBE5' }} />
+
+    <Box style={{ flexDirection: 'row', gap: 24, marginTop: 18, alignItems: 'flex-start' }}>
+        <Box style={{ flex: 1, flexDirection: 'column', gap: 6 }}>
+            <Text style={{ fontSize: 15, color: '#666666' }}>能自己做的</Text>
+            <Text style={{ fontSize: 16, color: '#26282E', lineHeight: 1.6 }}>
+                认号、采集、抽取、纠正，全在本地跑，不需要额外资源。
+            </Text>
+        </Box>
+        <Box style={{ flex: 1, flexDirection: 'column', gap: 6 }}>
+            <Text style={{ fontSize: 15, color: '#666666' }}>需要的支持</Text>
+            <Text style={{ fontSize: 16, color: '#26282E', lineHeight: 1.6 }}>
+                一个能正常发文、且被允许查看其他公众号的账号，用来补后台这条通道。
+            </Text>
+        </Box>
+    </Box>
+
+    <Box style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 24 }}>
+        <Text style={{ fontSize: 14, color: '#666666' }}>阶段目标按现有数据量估算，随采集结果调整</Text>
+        <Text style={{ fontSize: 14, color: '#666666' }}>11</Text>
+    </Box>
+</Slide>

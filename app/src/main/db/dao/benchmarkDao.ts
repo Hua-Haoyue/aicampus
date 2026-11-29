@@ -88,6 +88,40 @@ export function upsertSource(
   return Number(info.lastInsertRowid)
 }
 
+/**
+ * 后台导出的断点：这个号上次采到第几条。
+ *
+ * appmsg 接口按条数限流（约 600 条触发、1100 条必撞，冷却 1~2 小时），
+ * 所以上千篇的号一天采不完。存住 begin，第二天从这儿接着走；
+ * 不存的话每轮都从 0 开始，额度全花在同一批前几百条上，永远推进不了。
+ */
+export function getMpCursor(
+  db: DatabaseSync,
+  sourceId: number
+): { begin: number; fakeid: string } {
+  const row = db
+    .prepare('SELECT mp_begin, mp_fakeid FROM bench_source WHERE id = ?')
+    .get(sourceId) as { mp_begin?: number; mp_fakeid?: string } | undefined
+  return { begin: Number(row?.mp_begin ?? 0), fakeid: String(row?.mp_fakeid ?? '') }
+}
+
+export function setMpCursor(
+  db: DatabaseSync,
+  sourceId: number,
+  begin: number,
+  fakeid?: string
+): void {
+  if (fakeid) {
+    db.prepare('UPDATE bench_source SET mp_begin = ?, mp_fakeid = ? WHERE id = ?').run(
+      begin,
+      fakeid,
+      sourceId
+    )
+  } else {
+    db.prepare('UPDATE bench_source SET mp_begin = ? WHERE id = ?').run(begin, sourceId)
+  }
+}
+
 export function setSourceEnabled(db: DatabaseSync, id: number, enabled: boolean): void {
   db.prepare('UPDATE bench_source SET enabled = ? WHERE id = ?').run(enabled ? 1 : 0, id)
 }
@@ -578,13 +612,17 @@ export function pendingExtract(
 ): { id: number; title: string; body: string; publishedAt: string | null }[] {
   const rows = db
     .prepare(
-      `SELECT id, title, COALESCE(body, '') AS body, published_at
-         FROM bench_article
-        WHERE status = 'fetched'
+      `SELECT a.id, a.title, COALESCE(a.body, '') AS body, a.published_at
+         FROM bench_article a
+         LEFT JOIN bench_source s ON s.id = a.source_id
+        WHERE a.status = 'fetched'
           -- 纯图推送已经归档过了：正文只有署名，抽出来只会是「类型对、其他全空」的假记录，
           -- 混在库里比空着更糟——看上去像有数据，实际什么也没告诉你
-          AND COALESCE(error, '') NOT LIKE '%正文为图片%'
-        ORDER BY id LIMIT ?`
+          AND COALESCE(a.error, '') NOT LIKE '%正文为图片%'
+          -- 停用的号不再抽。抽一篇就是一次模型调用，抽完还进不了榜单，纯属白烧；
+          -- 榜单那边早就按 enabled 过滤了，这里漏着会让「停用」只停一半。
+          AND COALESCE(s.enabled, 1) = 1
+        ORDER BY a.id LIMIT ?`
     )
     .all(limit) as unknown as { id: number; title: string; body: string; published_at: string | null }[]
   return rows.map((r) => ({ id: r.id, title: r.title, body: r.body, publishedAt: r.published_at }))

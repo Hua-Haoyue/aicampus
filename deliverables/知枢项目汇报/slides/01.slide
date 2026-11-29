@@ -1,0 +1,43 @@
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', position: 'relative', padding: 0 }}>
+    <Box style={{
+        position: 'absolute', top: 0, right: 0, width: 380, height: 720,
+        background: '#234B80', flexDirection: 'column', justifyContent: 'space-between',
+        padding: '72px 44px'
+    }}>
+        <Text style={{ fontSize: 15, color: '#82A1C4', letterSpacing: 2 }}>ZHISHU / 2026</Text>
+        <Text style={{ fontSize: 26, color: '#FFFFFF', lineHeight: 1.5, fontWeight: 'bold' }}>
+            把沪上高校的<br />校园活动
+            <br />收成一张能查的表
+        </Text>
+        <Text style={{ fontSize: 14, color: '#82A1C4', lineHeight: 1.7 }}>
+            采集 · 识别 · 对标 · 复用
+        </Text>
+    </Box>
+
+    <Box style={{ padding: '96px 60px 0 60px', width: 900, flexDirection: 'column' }}>
+        <Text style={{ fontSize: 15, color: '#4A73A8', letterSpacing: 3 }}>
+            上海科技大学 · AI 赋能行政应用大赛
+        </Text>
+        <Text style={{ fontSize: 74, color: '#1A3358', fontWeight: 'bold', marginTop: 28, lineHeight: 1.1 }}>
+            知枢
+        </Text>
+        <Text style={{ fontSize: 28, color: '#234B80', marginTop: 16, lineHeight: 1.4 }}>
+            校园多源信息融合与智能工作流平台
+        </Text>
+        <Box style={{ height: 1, background: '#D3DBE5', width: 620, marginTop: 40 }} />
+        <Box style={{ flexDirection: 'row', gap: 56, marginTop: 32 }}>
+            <Box style={{ flexDirection: 'column', gap: 8 }}>
+                <Text style={{ fontSize: 14, color: '#666666' }}>汇报单位</Text>
+                <Text style={{ fontSize: 19, color: '#26282E' }}>校学生会生活权益部</Text>
+            </Box>
+            <Box style={{ flexDirection: 'column', gap: 8 }}>
+                <Text style={{ fontSize: 14, color: '#666666' }}>汇报人</Text>
+                <Text style={{ fontSize: 19, color: '#26282E' }}>邓若琪</Text>
+            </Box>
+            <Box style={{ flexDirection: 'column', gap: 8 }}>
+                <Text style={{ fontSize: 14, color: '#666666' }}>时间</Text>
+                <Text style={{ fontSize: 19, color: '#26282E' }}>2026 年 11 月</Text>
+            </Box>
+        </Box>
+    </Box>
+</Slide>
