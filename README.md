@@ -37,27 +37,41 @@
 ## 🖼️ 界面预览
 
 <p align="center">
-  <img src="docs/assets/dopamine-light-public-account.png" width="560"/>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/assets/classic-light-resource.png" width="560"/>
-</p>
-<p align="center">
-<sub>多巴胺主题 · 日间｜公众号对标采集页</sub>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-<sub>经典主题 · 日间｜资料管理工作台</sub>
+  <img src="docs/assets/dopamine-light-public-account.png" width="90%"/>
 </p>
 
-<br>
+<p align="center">
+  <sub>多巴胺主题 · 日间｜公众号对标采集页</sub>
+</p>
+
+<br/><br/>
 
 <p align="center">
-  <img src="docs/assets/dopamine-dark-chat.png" width="560"/>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/assets/classic-dark-setting-manual.png" width="560"/>
+  <img src="docs/assets/classic-light-resource.png" width="90%"/>
 </p>
+
 <p align="center">
-<sub>多巴胺主题 · 夜间｜JARVIS对话主页</sub>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-<sub>经典主题 · 夜间｜设置‑用户手册</sub>
+  <sub>经典主题 · 日间｜资料管理工作台</sub>
+</p>
+
+<br/><br/>
+
+<p align="center">
+  <img src="docs/assets/dopamine-dark-chat.png" width="90%"/>
+</p>
+
+<p align="center">
+  <sub>多巴胺主题 · 夜间｜JARVIS对话主页</sub>
+</p>
+
+<br/><br/>
+
+<p align="center">
+  <img src="docs/assets/classic-dark-setting-manual.png" width="90%"/>
+</p>
+
+<p align="center">
+  <sub>经典主题 · 夜间｜设置‑用户手册</sub>
 </p>
 
 ---
