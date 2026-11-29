@@ -106,7 +106,7 @@
 cd app
 npm install
 npm run dist:portable
-
+```
 
 
 产物输出目录：`app/release/`
