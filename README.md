@@ -1,3 +1,19 @@
+# 说明
+
+1. `docs/assets` 原本不存在，**需要手动新建文件夹**：
+   - 网页端：进入 `docs` 目录 → Add file → Create new file，文件名填 `assets/.gitkeep` 提交，就创建好 assets 文件夹；之后再上传4张截图进去
+   - 本地：`docs` 里面新建文件夹，命名 `assets`，把4张截图丢进去
+2. Logo 路径：`app/resources/icon.png`，可以加到顶部 banner 旁边
+3. 4张截图文件名沿用之前：
+   - `dopamine-light-public-account.png` 多巴胺白天｜公众号对标页
+   - `classic-light-resource.png` 经典白天｜资料页面
+   - `dopamine-dark-chat.png` 多巴胺黑夜｜JARVIS对话主界面
+   - `classic-dark-setting-manual.png` 经典黑夜｜设置-用户手册
+
+```
+<p align="center">
+  <img src="app/resources/icon.png" alt="知枢 Logo" width="120"/>
+</p>
 <p align="center">
   <img src="docs/assets/banner.jpg" alt="知枢 · 高校活动对标" width="680"/>
 </p>
@@ -8,21 +24,21 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ciqiongovo/aicampus/releases">
-    <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E4%BD%93%E9%AA%8C-Releases-1d1d1f?style=for-the-badge" alt="下载体验"/>
+  <a href="[https://github.com/ciqiongovo/aicampus/releases](https://github.com/ciqiongovo/aicampus/releases)">
+    <img src="[https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E4%BD%93%E9%AA%8C-Releases-1d1d1f?style=for-the-badge](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E4%BD%93%E9%AA%8C-Releases-1d1d1f?style=for-the-badge)" alt="下载体验"/>
   </a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/License-保留所有权利-yellow.svg?style=flat-square" alt="License"/>
-  <img src="https://img.shields.io/badge/Electron-Desktop-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"/>
-  <img src="https://img.shields.io/badge/React-TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="React+TS"/>
-  <img src="https://img.shields.io/badge/Node.js-22+-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22+"/>
-  <img src="https://img.shields.io/badge/%E6%95%B0%E6%8D%AE%E6%BA%90-%E5%85%AC%E5%BC%80%E5%85%AC%E4%BC%97%E5%8F%B7%E6%8E%A8%E6%96%87-4285F4?style=flat-square" alt="公众号采集"/>
+  <img src="[https://img.shields.io/badge/License-](https://img.shields.io/badge/License-)保留所有权利-yellow.svg?style=flat-square" alt="License"/>
+  <img src="[https://img.shields.io/badge/Electron-Desktop-47848F?style=flat-square&logo=electron&logoColor=white](https://img.shields.io/badge/Electron-Desktop-47848F?style=flat-square&logo=electron&logoColor=white)" alt="Electron"/>
+  <img src="[https://img.shields.io/badge/React-TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white](https://img.shields.io/badge/React-TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)" alt="React+TS"/>
+  <img src="[https://img.shields.io/badge/Node.js-22+-339933?style=flat-square&logo=node.js&logoColor=white](https://img.shields.io/badge/Node.js-22+-339933?style=flat-square&logo=node.js&logoColor=white)" alt="Node.js 22+"/>
+  <img src="[https://img.shields.io/badge/%E6%95%B0%E6%8D%AE%E6%BA%90-%E5%85%AC%E5%BC%80%E5%85%AC%E4%BC%97%E5%8F%B7%E6%8E%A8%E6%96%87-4285F4?style=flat-square](https://img.shields.io/badge/%E6%95%B0%E6%8D%AE%E6%BA%90-%E5%85%AC%E5%BC%80%E5%85%AC%E4%BC%97%E5%8F%B7%E6%8E%A8%E6%96%87-4285F4?style=flat-square)" alt="公众号采集"/>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ciqiongovo/aicampus/releases">下载</a> ·
+  <a href="[https://github.com/ciqiongovo/aicampus/releases](https://github.com/ciqiongovo/aicampus/releases)">下载</a> ·
   <a href="#-快速上手">快速上手</a> ·
   <a href="#-核心能力">核心能力</a> ·
   <a href="#-采集逻辑与边界">采集边界</a> ·
@@ -31,6 +47,19 @@
   <a href="#-本地开发">开发构建</a> ·
   <a href="#-配套文档">配套文档</a>
 </p>
+
+---
+
+<p align="center">
+  <img src="docs/assets/dopamine-light-public-account.png" width="420"/>
+  <img src="docs/assets/classic-light-resource.png" width="420"/>
+</p>
+<p align="center">
+  <img src="docs/assets/dopamine-dark-chat.png" width="420"/>
+  <img src="docs/assets/classic-dark-setting-manual.png" width="420"/>
+</p>
+
+---
 
 ## 🗞️ 项目简介
 **知枢 · 高校活动对标**
@@ -174,6 +203,7 @@ app/                    Electron桌面端（React + TypeScript）
   src/renderer/src/modules/      前端界面模块
 tools/bench/            命令行工具，与前端共享同一套数据处理逻辑
 docs/                   设计口径、需求文档
+docs/assets/            截图、banner等静态资源
 ```
 
 命令行批量脚本（适合批量离线处理）
@@ -211,7 +241,15 @@ npm run dist:portable   # 打包便携exe
 
 ```
 
-如果你想要，我下一步可以给你：
-1. 加一套TutorLM同款的**功能截图卡片表格**（8张截图并排两栏）
-2. 或者单独写一个简短的项目一句话简介，用于GitHub仓库标题下方的description。
+### 上传顺序小结
+1. 先新建 `docs/assets` 文件夹
+2. 上传 `banner.jpg`（如果还没传）
+3. 上传4张PNG截图
+4. 把上面这份 README.md 替换仓库里的 README
+5. 提交推送
+
+> 注意：GitHub 区分大小写，文件名不要随便改大小写！
+> 如果 `icon.png` 路径打不开，检查 `app/resources/icon.png` 是否真实存在。
+
+要不要我给你一段提交这个 README + 图片的 git 命令？
 ```
