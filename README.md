@@ -1,14 +1,3 @@
-# 说明
-
-1. `docs/assets` 原本不存在，**需要手动新建文件夹**：
-   - 网页端：进入 `docs` 目录 → Add file → Create new file，文件名填 `assets/.gitkeep` 提交，就创建好 assets 文件夹；之后再上传4张截图进去
-   - 本地：`docs` 里面新建文件夹，命名 `assets`，把4张截图丢进去
-2. Logo 路径：`app/resources/icon.png`，可以加到顶部 banner 旁边
-3. 4张截图文件名沿用之前：
-   - `dopamine-light-public-account.png` 多巴胺白天｜公众号对标页
-   - `classic-light-resource.png` 经典白天｜资料页面
-   - `dopamine-dark-chat.png` 多巴胺黑夜｜JARVIS对话主界面
-   - `classic-dark-setting-manual.png` 经典黑夜｜设置-用户手册
 
 ```
 <p align="center">
