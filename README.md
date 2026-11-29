@@ -1,5 +1,4 @@
 
-```
 <p align="center">
   <img src="app/resources/icon.png" alt="知枢 Logo" width="120"/>
 </p>
