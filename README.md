@@ -3,7 +3,7 @@
   <img src="app/resources/icon.png" alt="知枢 Logo" width="120"/>
 </p>
 <p align="center">
-  <img src="docs/assets/banner.jpg" alt="知枢 · 高校活动对标" width="680"/>
+  <h1>知枢 · 高校活动对标</h1>
 </p>
 
 <p align="center">
@@ -38,14 +38,31 @@
 
 ---
 
-<p align="center">
-  <img src="docs/assets/dopamine-light-public-account.png" width="420"/>
-  <img src="docs/assets/classic-light-resource.png" width="420"/>
-</p>
-<p align="center">
-  <img src="docs/assets/dopamine-dark-chat.png" width="420"/>
-  <img src="docs/assets/classic-dark-setting-manual.png" width="420"/>
-</p>
+## 🖼️ 界面预览
+<div align="center">
+  <table width="100%">
+    <tr>
+      <td width="50%" align="center">
+        <img src="docs/assets/dopamine-light-public-account.png" width="420"/><br/>
+        <sub>多巴胺主题 · 日间｜公众号对标采集页</sub>
+      </td>
+      <td width="50%" align="center">
+        <img src="docs/assets/classic-light-resource.png" width="420"/><br/>
+        <sub>经典主题 · 日间｜资料管理工作台</sub>
+      </td>
+    </tr>
+    <tr>
+      <td width="50%" align="center">
+        <img src="docs/assets/dopamine-dark-chat.png" width="420"/><br/>
+        <sub>多巴胺主题 · 夜间｜JARVIS对话主页</sub>
+      </td>
+      <td width="50%" align="center">
+        <img src="docs/assets/classic-dark-setting-manual.png" width="420"/><br/>
+        <sub>经典主题 · 夜间｜设置-用户手册</sub>
+      </td>
+    </tr>
+  </table>
+</div>
 
 ---
 
@@ -58,7 +75,7 @@
 
 公众号素材、邮件消息统一归集在「消息来源」；日程、待办、资料收纳在「工作台」。本校默认配置为上海科技大学，可在设置中随时切换。
 
-## ✨ 快速获取
+## ✨ 快速上手
 ✅ **免安装便携版（推荐）**
 前往 [Releases](https://github.com/ciqiongovo/aicampus/releases)，下载最新 `ZhiShu-1.0.5.exe`，双击直接运行。
 
@@ -83,7 +100,7 @@ npm run dist:portable
 
 产物输出目录：`app/release/`
 
-## 📌 界面总览
+## 🚀 核心能力
 
 首次启动引导三步教学：提问方式、素材来源、简报生成。右上角问号按钮可随时重新唤起引导，模型配置入口也内置在引导面板。
 
@@ -138,7 +155,7 @@ npm run dist:portable
 - 来源重绑定：手动修正「青春SUES」这类无校名账号归属
 - 误识别剔除：单篇卡片「不是活动」标记，剔除后原文保留存档
 
-## 📡 数据来源与边界说明
+## 📡 采集逻辑与边界说明
 
 全部采集**公开公众号推文**，不调用微信私有接口、不做高频暴力爬取。
 
@@ -227,17 +244,4 @@ npm run dist:portable   # 打包便携exe
 代码公开，便于查阅与二次开发；**未开源，保留所有权利**。
 转载、二次分发、商用，必须提前联系维护者获取授权。
 
-```
-
-### 上传顺序小结
-1. 先新建 `docs/assets` 文件夹
-2. 上传 `banner.jpg`（如果还没传）
-3. 上传4张PNG截图
-4. 把上面这份 README.md 替换仓库里的 README
-5. 提交推送
-
-> 注意：GitHub 区分大小写，文件名不要随便改大小写！
-> 如果 `icon.png` 路径打不开，检查 `app/resources/icon.png` 是否真实存在。
-
-要不要我给你一段提交这个 README + 图片的 git 命令？
 ```
